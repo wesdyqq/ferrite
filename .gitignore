@@ -1,0 +1,8 @@
+/.deps/
+/.venv/
+/build/
+/releases/
+__pycache__/
+*.py[cod]
+*.IMG
+*.emmc

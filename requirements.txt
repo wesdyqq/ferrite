@@ -1,0 +1,4 @@
+ninja==1.13.2
+pillow==11.3.0
+fonttools==4.59.0
+mutagen==1.47.0
