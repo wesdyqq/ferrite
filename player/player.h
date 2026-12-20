@@ -7,19 +7,25 @@
 enum { ROWS = 5, PATH_BYTES = 256 };
 enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING };
 enum Command {
-    NONE, BLANK, SHUTDOWN, BACK, SWITCH, OPEN, PAUSE, VOLUME_MENU,
+    NONE, BLANK, SHUTDOWN, BACK, MAIN_MENU, OPEN, PAUSE, VOLUME_MENU,
     LOUDER, QUIETER, NEXT, PREVIOUS, REWIND, FORWARD, UP, DOWN, MODE, STAR, CLOSE_VOLUME
 };
 enum { BANDS = 5, MODE_COUNT = 4, FAVORITE_LIMIT = 128 };
+enum Preset { CUSTOM, FLAT, POP, BASS, JAZZ, CLASSICAL, PRESET_COUNT };
+enum EqFocus { EQ_PRESET, EQ_BAND, EQ_GAIN };
 typedef struct Preferences {
     uint32_t position, bytes, listened_s, remainder_ms;
     HalAudioFormat format;
     char path[PATH_BYTES];
     int8_t eq[BANDS];
     uint8_t level, brightness, mode, art, fav_queue;
+    // First zero-filled byte of the old journal's pad: 0.3.0 means CUSTOM.
+    _Alignas(4) uint8_t preset;
 } Preferences;
 extern Preferences prefs;
 extern const uint16_t frequencies[BANDS];
+extern const char *const preset_names[PRESET_COUNT];
+const int8_t *eq_gains(void);
 extern const char *const modes[MODE_COUNT];
 extern const char *const artwork[3];
 void state_load(void);
@@ -59,14 +65,15 @@ typedef struct View {
     enum Screen screen;
     Row rows[ROWS];
     unsigned count, selected, level;
-    bool scanning, more, editing, volume_menu, starred;
+    bool scanning, more, volume_menu, starred;
+    enum EqFocus eq_focus;
     uint32_t since, card_mib, internal_mib, scope_fps, peak_us;
     const char *folder, *track, *notice;
     HalAudioStatus sound;
     HalBattery battery;
 } View;
 
-enum { ART = 112, BOOT_MS = 850, HALT_MS = 250 };
+enum { ART = 112, BOOT_MS = 850, HALT_MS = 250, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
 typedef struct Media {
     char title[PATH_BYTES], artist[PATH_BYTES], album[PATH_BYTES];
     uint32_t duration, bytes;
@@ -76,7 +83,7 @@ typedef struct Media {
 } Media;
 extern Media media;
 void read_media(const char *path);
-void sample_pcm(int8_t *wave);
+void sample_pcm(int16_t *wave, unsigned rate);
 void draw_view(const View *view);
 void draw_scope(void);
 void draw_scroll(const View *view, uint32_t now);

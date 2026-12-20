@@ -101,38 +101,56 @@ void read_media(const char *path)
 extern uint32_t *board_audio_stream_ring(uint32_t *frames);
 extern uint32_t board_audio_stream_consumed(void);
 
-void sample_pcm(int8_t *wave)
+void sample_pcm(int16_t *wave, unsigned rate)
 {
     uint32_t count;
     const uint32_t *ring = board_audio_stream_ring(&count);
-    uint32_t end = board_audio_stream_consumed();
-    // The most recent 448 stereo frames, in DMA order. Never modify the ring.
-    unsigned at = (end % count + count - 4*ART) % count;
-    for (unsigned i = 0; i < ART; ++i) {
-        int32_t l = (int32_t)ring[2*at] >> 24, r = (int32_t)ring[2*at+1] >> 24;
-        wave[i] = end >= 4*ART ? (l+r)/2 : 0;
-        at += 4;
-        if (at >= count) at -= count;
+    uint32_t next = board_audio_stream_consumed();
+    // clear_played() zeroes or recycles slots behind DMA. Start at its
+    // current read head, using only the next 11.6 ms of queued stereo.
+    unsigned span = rate && rate <= 384000 ? (rate*WAVE_SAMPLES+22050)/44100 : WAVE_SAMPLES;
+    if (!span || span >= count || hal_audio_stats().buffered_ms < 12) {
+        for (unsigned i=0; i<WAVE_SAMPLES; ++i) wave[i]=0;
+        return;
+    }
+    unsigned at = next % count;
+    unsigned phase=0;
+    for (unsigned i=0; i<WAVE_SAMPLES; ++i) {
+        phase += span;
+        unsigned advance=phase/WAVE_SAMPLES;
+        phase %= WAVE_SAMPLES;
+        int32_t sum=0;
+        unsigned n=advance ? advance : 1;
+        for (unsigned j=0; j<n; ++j) {
+            sum += ((int32_t)ring[2*at] >> 16) + ((int32_t)ring[2*at+1] >> 16);
+            if (advance && ++at==count) at=0;
+        }
+        wave[i]=sum/(int)(2*n);
     }
 }
 #else
 #include <stdatomic.h>
 typedef struct SimDecoder SimDecoder;
-static atomic_schar latest[ART];
+static atomic_short latest[WAVE_SAMPLES];
+static atomic_uint latest_end;
 uint64_t __real_sim_decoder_read_stereo(SimDecoder *, float *, uint64_t);
 uint64_t __wrap_sim_decoder_read_stereo(SimDecoder *d, float *out, uint64_t n)
 {
     uint64_t frames = __real_sim_decoder_read_stereo(d, out, n);
-    for (unsigned i = 0; frames && i < ART; ++i) {
-        unsigned at = 2 * (i * frames / ART);
-        float s = (out[at] + out[at+1]) * 64;
-        atomic_store_explicit(&latest[i], (int)(s < -128 ? -128 : s > 127 ? 127 : s),
+    unsigned end=atomic_load_explicit(&latest_end,memory_order_relaxed);
+    for (uint64_t i=frames>WAVE_SAMPLES ? frames-WAVE_SAMPLES : 0; i<frames; ++i) {
+        float s = (out[2*i] + out[2*i+1]) * 16384;
+        atomic_store_explicit(&latest[end++ % WAVE_SAMPLES], (int)(s < -32768 ? -32768 : s > 32767 ? 32767 : s),
                               memory_order_relaxed);
     }
+    atomic_store_explicit(&latest_end,end,memory_order_release);
     return frames;
 }
-void sample_pcm(int8_t *wave)
+void sample_pcm(int16_t *wave, unsigned rate)
 {
-    for (unsigned i = 0; i < ART; ++i) wave[i] = atomic_load_explicit(&latest[i], memory_order_relaxed);
+    (void)rate;
+    unsigned at=atomic_load_explicit(&latest_end,memory_order_acquire);
+    for (unsigned i=0; i<WAVE_SAMPLES; ++i)
+        wave[i]=atomic_load_explicit(&latest[(at+i)%WAVE_SAMPLES],memory_order_relaxed);
 }
 #endif

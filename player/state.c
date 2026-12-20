@@ -19,15 +19,30 @@ int strcmp(const char *s, const char *t)
 
 Preferences prefs;
 const uint16_t frequencies[BANDS] = {60, 250, 1000, 4000, 12000};
+const char *const preset_names[PRESET_COUNT] = {"Свой", "Ровно", "Поп", "Бас", "Джаз", "Классика"};
+static const int8_t curves[PRESET_COUNT][BANDS] = {
+    [FLAT]      = {0,  0,  0,  0, 0},
+    [POP]       = {2, -1,  2,  3, 1},
+    [BASS]      = {6,  3,  0, -1, 0},
+    [JAZZ]      = {3,  1, -1,  2, 3},
+    [CLASSICAL] = {2,  0, -1,  0, 2}
+};
+
+const int8_t *eq_gains(void)
+{
+    return prefs.preset == CUSTOM ? prefs.eq : curves[prefs.preset];
+}
+
 const char *const modes[] = {"Обычный", "Повтор всех", "Shuffle", "Повтор одного"};
 const char *const artwork[] = {"Авто", "Обложка", "Визуализатор"};
 
 void apply_eq(void)
 {
     EqualizerCurve eq = {0};
+    const int8_t *gains = eq_gains();
     for (unsigned i = 0; i < BANDS; ++i)
-        if (prefs.eq[i]) eq.bands[eq.band_count++] = (EqualizerBand){
-            .frequency_hz=frequencies[i], .gain_tenths=prefs.eq[i]*10, .q_hundredths=80};
+        if (gains[i]) eq.bands[eq.band_count++] = (EqualizerBand){
+            .frequency_hz=frequencies[i], .gain_tenths=gains[i]*10, .q_hundredths=80};
     hal_audio_set_equalizer(&eq);
 }
 
@@ -87,7 +102,7 @@ static bool valid_stars(const Stars *s)
 static bool valid_state(const Preferences *s)
 {
     if (s->brightness < 1 || s->brightness > 10 || s->level > 50 || s->mode >= MODE_COUNT ||
-        s->art > 2 || s->fav_queue > 1 || s->remainder_ms >= 1000 ||
+        s->art > 2 || s->fav_queue > 1 || s->preset >= PRESET_COUNT || s->remainder_ms >= 1000 ||
         (s->path[0] && !valid_path(s->path, sizeof s->path))) return false;
     for (unsigned i=0; i<BANDS; ++i) if (s->eq[i] < -12 || s->eq[i] > 12) return false;
     return true;
@@ -132,7 +147,7 @@ void state_load(void)
     load(&stars, sizeof stars, 2);
     reindex();
     stars_dirty = false;
-    prefs = state.header.magic ? state.data : (Preferences){.brightness=6, .level=10};
+    prefs = state.header.magic ? state.data : (Preferences){.brightness=6, .level=10, .preset=FLAT};
     state.data = prefs;
 }
 

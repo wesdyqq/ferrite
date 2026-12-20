@@ -1,23 +1,23 @@
-# Ferrite 0.3.0 · Favorites, resume and playback modes
+# Ferrite 0.3.1 · Graphical equalizer
 
-**SNOWSKY Echo Mini 8 GB only · FRT030**
+**SNOWSKY Echo Mini 8 GB only · FRT031**
 
-Save favorites, volume, EQ and playback position on internal storage. Use double taps to change tracks, hold to seek, or switch between normal, repeat all, shuffle and repeat one.
+Compare Flat, Pop, Bass, Jazz and Classical against a separate Custom curve. Menu opens the main list directly, and Back returns to the current track.
 
 ### Installation
 
-Read [installation and recovery](https://github.com/wesdyqq/ferrite/blob/v0.3.0/docs/INSTALL.md) · [Инструкция на русском](https://github.com/wesdyqq/ferrite/blob/v0.3.0/docs/INSTALL.ru.md). Back up your files first. The 512 MB model is incompatible.
+Read [installation and recovery](https://github.com/wesdyqq/ferrite/blob/v0.3.1/docs/INSTALL.md) · [Инструкция на русском](https://github.com/wesdyqq/ferrite/blob/v0.3.1/docs/INSTALL.ru.md). Back up your files first. The 512 MB model is incompatible.
 
 - `HIFIEC90.IMG` — the original update image, 5,242,884 bytes.
-- `Ferrite-0.3.0-8GB.zip` — image, guides, licenses, captures and test report.
+- `Ferrite-0.3.1-8GB.zip` — image, guides, licenses, captures and test report.
 - `sources.tar.gz` — corresponding firmware sources with the pinned EchoPod engine.
 - `SHA256SUMS` — checksums for all uploaded assets.
 
-Image SHA-256: `203e92383b73e65455dc1b29ae9e2ffcb607cadcda511c3064fc365fd17ed951`
+Image SHA-256: `e91c37a7ec63c26f18d5b58910bdd585f4a22433816009c2eb2e2d1785d50d68`
 
-**Validation:** rebuilt byte-for-byte from this version’s source. `board-report.txt` records the emulated ARM run. Playback was also confirmed on a physical 8 GB player.
+**Validation:** rebuilt byte-for-byte from this version’s source. `board-report.txt` records the emulated ARM run. Physical operation of this version has not been confirmed.
 
-[Compare v0.2.0 → v0.3.0](https://github.com/wesdyqq/ferrite/compare/v0.2.0...v0.3.0)
+[Compare v0.3.0 → v0.3.1](https://github.com/wesdyqq/ferrite/compare/v0.3.0...v0.3.1)
 
 ## Source
 

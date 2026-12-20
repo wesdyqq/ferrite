@@ -128,7 +128,7 @@ static void sources(void)
     depth = page = view.selected = 0;
     view.screen = SOURCES;
     view.count = 4;
-    view.editing = false;
+    view.eq_focus = EQ_PRESET;
     view.scanning = view.more = false;
     view.rows[0] = (Row){true, "Встроенная память"};
     view.rows[1] = (Row){true, "Карта microSD"};
@@ -181,10 +181,10 @@ static void settings(enum Screen screen)
 {
     static const char *const entries[] = {"Эквалайзер","Яркость","Экран трека","Ferrite Fetch","Прослушано"};
     view.screen = screen;
-    view.editing = false;
+    view.eq_focus = EQ_PRESET;
     view.scanning = view.more = false;
     view.selected = screen == SETTINGS ? settings_index : 0;
-    view.count = screen == SETTINGS || screen == EQUALIZER ? ROWS : 0;
+    view.count = screen == SETTINGS ? ROWS : screen == EQUALIZER ? BANDS : 0;
     if (screen == SETTINGS) {
         view.folder = "Настройки";
         for (unsigned i=0; i<ROWS; ++i) {
@@ -242,9 +242,9 @@ static void checkpoint(void)
     saving = false;
 #ifndef __arm__
     if (getenv("FERRITE_TRACE"))
-        printf("save pos=%u listened=%u level=%u brightness=%u eq=%d art=%u mode=%u stars=%u\n",
+        printf("save pos=%u listened=%u level=%u brightness=%u eq=%d art=%u mode=%u stars=%u preset=%u\n",
                prefs.position,prefs.listened_s*1000+prefs.remainder_ms,prefs.level,
-               prefs.brightness,prefs.eq[0],prefs.art,prefs.mode,favorite_count());
+               prefs.brightness,prefs.eq[0],prefs.art,prefs.mode,favorite_count(),prefs.preset);
 #endif
     if (!state_save()) say("Ошибка записи настроек");
 }
@@ -448,7 +448,10 @@ static void open_row(void)
         settings(EQUALIZER+settings_index);
         return;
     }
-    if (view.screen == EQUALIZER) { view.editing = !view.editing; return; }
+    if (view.screen == EQUALIZER && prefs.preset == CUSTOM) {
+        view.eq_focus = view.eq_focus == EQ_BAND ? EQ_GAIN : EQ_BAND;
+        return;
+    }
     if (view.screen > SETTINGS) { settings(SETTINGS); return; }
     if (view.scanning || !view.count) return;
     if (view.screen == FAVORITES) {
@@ -481,7 +484,8 @@ static void back(void)
 {
     if (view.screen == FILES) remember_cursor();
     if (view.screen == PLAYING) view.screen = previous_screen;
-    else if (view.screen == EQUALIZER && view.editing) view.editing = false;
+    else if (view.screen == EQUALIZER && view.eq_focus != EQ_PRESET)
+        view.eq_focus = view.eq_focus == EQ_GAIN ? EQ_BAND : EQ_PRESET;
     else if (view.screen > SETTINGS) settings(SETTINGS);
     else if (view.screen == SETTINGS || view.screen == FAVORITES) {
         unsigned index = view.screen == SETTINGS ? 3 : 2;
@@ -566,9 +570,9 @@ void act(enum Command cmd)
     if (booting) { booting = false; invalidate_panel(); restore(); }
     if (parked) { app_wake(); return; }
     if (cmd != CLOSE_VOLUME) last_active = last_input = hal_clock_milliseconds();
-    if (dark && (cmd == BACK || cmd == SWITCH || cmd == OPEN || cmd == UP || cmd == DOWN)) {
+    if (dark && (cmd == BACK || cmd == MAIN_MENU || cmd == OPEN || cmd == UP || cmd == DOWN)) {
         app_wake();
-        return;
+        if (cmd != MAIN_MENU) return;
     }
     if (cmd != CLOSE_VOLUME) view.since = last_input;
     dirty = true;
@@ -587,11 +591,13 @@ void act(enum Command cmd)
         sequence_start = next_frame = last_input;
         break;
     case BACK: back(); break;
-    case SWITCH:
-        if (view.screen == PLAYING) back();
-        else if (*track) { previous_screen = view.screen; view.screen = PLAYING; }
-        else say("Сначала выберите трек");
+    case MAIN_MENU: {
+        enum Screen from = view.screen == PLAYING ? previous_screen : view.screen;
+        if (from == FILES && !view.scanning && view.count) remember_cursor();
+        if (view.screen != SOURCES) sources();
+        previous_screen = SOURCES;
         break;
+    }
     case OPEN: open_row(); break;
     case MODE:
         prefs.mode = cursor(prefs.mode,MODE_COUNT,1);
@@ -663,7 +669,13 @@ void act(enum Command cmd)
             change();
             break;
         }
-        if (view.screen == EQUALIZER && view.editing) {
+        if (view.screen == EQUALIZER && view.eq_focus == EQ_PRESET) {
+            prefs.preset = cursor(prefs.preset,PRESET_COUNT,down);
+            apply_eq();
+            change();
+            break;
+        }
+        if (view.screen == EQUALIZER && view.eq_focus == EQ_GAIN) {
             int value = prefs.eq[view.selected]+(down ? 1 : -1);
             if (value >= -12 && value <= 12) {
                 prefs.eq[view.selected] = value;

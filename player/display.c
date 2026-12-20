@@ -14,11 +14,10 @@ enum {
     GREEN = 0x57f4, AMBER = 0xfe48, RED = 0xfa49, AX = 10, AY = 28
 };
 // Share one transfer buffer between 40-row batches, marquees and the
-// complete waveform. Only its 1-bit mask survives a transfer.
-enum { BATCH_ROWS = 40 };
+// complete waveform. Retain one subpixel height per column on pause.
+enum { BATCH_ROWS = 40, WAVE_TOP = 25, WAVE_H = 38 };
 static Color stage[320 * BATCH_ROWS];
-static uint8_t scope[ART * ART / 8];
-_Static_assert(320*BATCH_ROWS >= ART*ART && BATCH_ROWS >= 30, "LCD scratch");
+_Static_assert(WAVE_WIDTH == 320 && BATCH_ROWS >= WAVE_H && BATCH_ROWS >= 30, "LCD scratch");
 static Color *pixels;
 static FrameDiff diff;
 static uint32_t rows[170];
@@ -113,11 +112,17 @@ static int offset_at(int distance, uint32_t age)
     return reverse ? distance-(int)pos : (int)pos;
 }
 
+static int label_width(const char *s,int w)
+{
+    int width=0;
+    for (const char *p=s; *p;) width += glyph(utf8_next(&p))<0 ? 2*w : w;
+    return width;
+}
+
 static void marquee(Canvas *c,int x,int y,int end,int w,Color ink,Color bg,const char *s)
 {
     if (c->bounds.y >= y+2*w || c->bounds.y+STRIP <= y) return;
-    int width=0;
-    for (const char *p=s; *p;) width += glyph(utf8_next(&p))<0 ? 2*w : w;
+    int width=label_width(s,w);
     if (FERRITE_MOTION && width>end-x) {
         int d = width-(end-x);
         scrolling = true;
@@ -128,6 +133,14 @@ static void marquee(Canvas *c,int x,int y,int end,int w,Color ink,Color bg,const
     text(c,x,y,end,w,ink,s);
     scrolling=false;
     scroll_x=0;
+}
+
+static void centered(Canvas *c,int y,int w,Color ink,const char *s)
+{
+    if (c->bounds.y >= y+2*w || c->bounds.y+STRIP <= y) return;
+    int width=label_width(s,w);
+    if (width > 300) marquee(c,10,y,310,w,ink,BLACK,s);
+    else text(c,160-width/2,y,310,w,ink,s);
 }
 
 void draw_scroll(const View *v,uint32_t now)
@@ -260,69 +273,92 @@ static void files(Canvas *c, const View *v)
     }
     box(c, 10, 146, 300, 1, LINE);
     text(c, 10, 150, 312, 8, v->notice ? AMBER : WHITE,
-         v->notice ? v->notice : v->track ? "Меню: к треку" : "± выбор    Play открыть    Back назад");
+         v->notice ? v->notice : root && v->track ? "± выбор   Play открыть   Back к треку" :
+         "± выбор    Play открыть    Back назад");
 }
 
-// A 112x112 oscilloscope, independent of decoded cover art. Each ridge
-// is a different slice of the stereo mix. No synthetic signal on silence.
-static int8_t traces[14][ART];
-static unsigned head;
+// Signed displacement in sixteenths of a pixel. No history trails.
+static int16_t wave[WAVE_WIDTH];
+static unsigned wave_rate;
 
 void reset_scope(void)
 {
-    head = 0;
-    memset(scope,0,sizeof scope);
-    for (int i = 0; i < 14; ++i)
-        for (int x = 0; x < ART; ++x) traces[i][x] = 0;
-}
-
-static void dot(unsigned x, unsigned y, bool white)
-{
-    unsigned at = y*ART+x;
-    uint8_t bit = 1u << (at&7);
-    if (white) scope[at>>3] |= bit;
-    else scope[at>>3] &= ~bit;
-}
-
-static void expand(Color *dst, unsigned start, unsigned count)
-{
-    for (unsigned i=start; i<start+count; ++i)
-        *dst++ = scope[i>>3] & (1u<<(i&7)) ? WHITE : BLACK;
+    memset(wave,0,sizeof wave);
 }
 
 static void trace(void)
 {
-    head = (head+1) % 14;
-    sample_pcm(traces[head]);
-    memset(scope,0,sizeof scope);
-    for (int k = 0; k < 14; ++k) {
-        int last = -1;
-        int8_t *wave = traces[(head+1+k) % 14];
-        for (int x = 0; x < ART; ++x) {
-            int dx = x-56;
-            int envelope = 56 - (dx < 0 ? -dx : dx);
-            int amp = wave[x];
-            int signal = amp*34 / (36 + (amp < 0 ? -amp : amp));
-            int y = 24+5*k - ((signal + (k-7)*2)*envelope >> 6);
-            if (last == -1) last = y;
-            int first = last < y ? last : y;
-            int end = last < y ? y : last;
-            for (int j = first; j <= end; ++j) dot(x,j,true);
-            for (int j = 1; j <= 4; ++j)
-                dot(x,end+j,bayer[(end+j)&3][x&3] < 9-2*j);
-            last = y;
+    int16_t pcm[WAVE_SAMPLES];
+    sample_pcm(pcm,wave_rate);
+    // Two box filters form a triangular window. This removes rapid
+    // sign chatter from the drawing only, never from the audio stream.
+    enum { TAPS=16, VALID=WAVE_SAMPLES-2*(TAPS-1), MID=VALID/2 };
+    for (int pass=0; pass<2; ++pass) {
+        int sum=0;
+        for (int i=0; i<WAVE_SAMPLES-pass*(TAPS-1); ++i) {
+            sum+=pcm[i];
+            if (i>=TAPS-1) {
+                int first=pcm[i-TAPS+1];
+                pcm[i-TAPS+1]=sum/TAPS;
+                sum-=first;
+            }
         }
+    }
+    // Anchor a periodic signal on its nearest upward zero crossing.
+    // Keep a fixed 320-sample span even for bass notes with no trigger.
+    int center=MID;
+    for (int d=0; d<=MID-WAVE_WIDTH/2; ++d) {
+        int a=MID+d, b=MID-d;
+        if (pcm[a-1]<=0 && pcm[a]>0) { center=a; break; }
+        if (pcm[b-1]<=0 && pcm[b]>0) { center=b; break; }
+    }
+    const int16_t *samples=pcm+center-WAVE_WIDTH/2;
+    int peak=0;
+    for (int i=0; i<WAVE_WIDTH; ++i) {
+        int mag=samples[i]<0 ? -samples[i] : samples[i];
+        if (mag>peak) peak=mag;
+    }
+    if (peak<32) { reset_scope(); return; }
+    // Shared gain preserves shape; the knee keeps quiet passages quieter.
+    for (int x=0; x<WAVE_WIDTH; ++x) {
+        int target=samples[x]*(17*16)/(peak+1200);
+        wave[x]=(wave[x]+2*target)/3;
+    }
+}
+
+static Color gray(int coverage)
+{
+    unsigned n=coverage*31/16;
+    return (n<<11) | (n<<6) | n;
+}
+
+// Identical rasterization for an individual strip or a live LCD transfer.
+static void wave_rows(Color *dst,int top,int height)
+{
+    if (top>=WAVE_TOP+WAVE_H || top+height<=WAVE_TOP) return;
+    const int base=(WAVE_TOP+WAVE_H/2)*16;
+    int last=base-wave[0];
+    for (int x=0; x<WAVE_WIDTH; ++x) {
+        int now=base-wave[x];
+        int lo=now<last ? now : last, hi=now>last ? now : last;
+        for (int y=lo/16; y<=(hi+15)/16; ++y) {
+            if (y<top || y>=top+height) continue;
+            int gap=y*16<lo ? lo-y*16 : y*16>hi ? y*16-hi : 0;
+            dst[(y-top)*WAVE_WIDTH+x]=gap ? gray(16-gap) : WHITE;
+        }
+        last=now;
     }
 }
 
 void draw_scope(void)
 {
     trace();
-    expand(stage,0,ART*ART);
+    memset(stage,0,WAVE_WIDTH*WAVE_H*sizeof(Color));
+    wave_rows(stage,WAVE_TOP,WAVE_H);
     hal_audio_service();
-    hal_display_write(AX, AY, ART, ART, stage);
+    hal_display_write(0,WAVE_TOP,WAVE_WIDTH,WAVE_H,stage);
     // Direct window updates invalidate only intersecting strip hashes.
-    for (int y = AY; y < AY+ART; ++y) rows[y] = 0;
+    for (int y = WAVE_TOP; y < WAVE_TOP+WAVE_H; ++y) rows[y] = 0;
     hal_display_present();
 }
 
@@ -377,6 +413,29 @@ static void eye(Canvas *c,int left,int top)
 
 static bool has_art(void) { return media.cover && prefs.art!=2; }
 
+static void wave_info(Canvas *c,const char *title,const char *codec,HalAudioFormat f,bool lossless)
+{
+    wave_rows(pixels,c->bounds.y,STRIP);
+    int tags=!!*media.artist+!!*media.album;
+    centered(c,66+(2-tags)*6,12,WHITE,title);
+    int y=90+(2-tags)*7;
+    if (*media.artist) {
+        centered(c,y,8,WHITE,media.artist);
+        y+=16;
+    }
+    if (*media.album) centered(c,y,8,0xbdf7,media.album);
+    if (!f.sample_rate || c->bounds.y < 120 || c->bounds.y >= 142) return;
+    char fmt[64];
+    char *p=append(fmt,codec);
+    if (lossless && f.bits_per_sample)
+        p=append(number(append(p,"  "),f.bits_per_sample)," bit");
+    p=append(number(append(p,"  "),f.sample_rate)," Hz");
+    if (f.bitrate_kbps) append(number(append(p,"  "),f.bitrate_kbps)," kbps");
+    // Local strings must never be retained by the scrolling text renderer.
+    int width=label_width(fmt,8);
+    text(c,width>300 ? 10 : 160-width/2,126,310,8,0xbdf7,fmt);
+}
+
 static void playing(Canvas *c, const View *v)
 {
     static const char *const codecs[] = {"", "FLAC", "MP3", "WAV", "ALAC", "AAC", "Opus", "QOA", "Vorbis"};
@@ -394,26 +453,31 @@ static void playing(Canvas *c, const View *v)
         if (v->starred) icon(c,104,7,4,AMBER,BLACK);
         else text(c,106,6,122,8,WHITE,"-");
     }
-    for (int y = c->bounds.y; y < c->bounds.y+STRIP; ++y) {
-        if (y < AY || y >= AY+ART) continue;
-        Color *p = pixels+(y-c->bounds.y)*320+AX;
-        if (has_art()) memcpy(p,media.art+(y-AY)*ART,ART*sizeof(Color));
-        else if (prefs.art!=1) expand(p,(y-AY)*ART,ART);
-    }
-    if (!media.cover && prefs.art==1) eye(c,8,52);
     const char *title = *media.title ? media.title : v->track;
     Color bg=has_art()?media.color:BLACK;
-    marquee(c,134,29,314,12,WHITE,bg,title);
-    marquee(c,134,56,310,8,WHITE,bg,media.artist);
-    marquee(c,134,75,310,8,WHITE,bg,media.album);
-    box(c,134,97,176,1,bg ? 0x632c : LINE);
-    if (c->bounds.y>=90 && f.sample_rate && (unsigned)f.codec < sizeof codecs / sizeof *codecs) {
+    bool lossless=f.codec==HAL_AUDIO_CODEC_FLAC || f.codec==HAL_AUDIO_CODEC_ALAC ||
+                  f.codec==HAL_AUDIO_CODEC_WAV;
+    const char *codec=(unsigned)f.codec < sizeof codecs/sizeof *codecs ? codecs[f.codec] : "";
+    bool live=!has_art() && prefs.art!=1;
+    if (live) wave_info(c,title,codec,f,lossless);
+    else {
+        if (has_art()) {
+            for (int y=c->bounds.y; y<c->bounds.y+STRIP; ++y) {
+                if (y<AY || y>=AY+ART) continue;
+                Color *p=pixels+(y-c->bounds.y)*320+AX;
+                memcpy(p,media.art+(y-AY)*ART,ART*sizeof(Color));
+            }
+        } else eye(c,8,52);
+        marquee(c,134,29,314,12,WHITE,bg,title);
+        marquee(c,134,56,310,8,WHITE,bg,media.artist);
+        marquee(c,134,75,310,8,WHITE,bg,media.album);
+        box(c,134,97,176,1,bg ? 0x632c : LINE);
+    }
+    if (!live && c->bounds.y>=90 && f.sample_rate) {
         char fmt[32];
         append(number(fmt,f.sample_rate)," Hz");
-        text(c,134,102,192,8,WHITE,codecs[f.codec]);
+        text(c,134,102,192,8,WHITE,codec);
         right(c,310,102,WHITE,fmt);
-        bool lossless=f.codec==HAL_AUDIO_CODEC_FLAC || f.codec==HAL_AUDIO_CODEC_ALAC ||
-                      f.codec==HAL_AUDIO_CODEC_WAV;
         if (lossless && f.bits_per_sample) {
             append(number(fmt,f.bits_per_sample)," bit");
             text(c,134,122,205,8,WHITE,fmt);
@@ -458,7 +522,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.3.0"); break;
+        case 0: append(p,"Ferrite 0.3.1"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -486,12 +550,61 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT030");
+            append(p,"  FRT031");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }
         text(c,134,y,318,8,WHITE,buf);
     }
+}
+
+// Connect the five actual controls. This is a gain editor, not a measured
+// frequency response: each knot lands exactly on its selected dB value.
+static void equalizer(Canvas *c,const View *v)
+{
+    enum { LEFT=16, STEP=72, ZERO=71 };
+    bool preset=v->eq_focus==EQ_PRESET, editing=v->eq_focus==EQ_GAIN;
+    const int8_t *gains=eq_gains();
+    if (c->bounds.y < 112 && c->bounds.y+STRIP > 30) {
+        for (int x=10; x<310; x+=4) box(c,x,ZERO,1,1,0x632c);
+        for (int i=0; i<BANDS-1; ++i) {
+            int a=ZERO-gains[i]*3, b=ZERO-gains[i+1]*3;
+            if (c->bounds.y>=(a>b?a:b)+2 || c->bounds.y+STRIP<(a<b?a:b)) continue;
+            for (int j=0; j<STEP; ++j) {
+                int t=j*j*(3*STEP-2*j)*256/(STEP*STEP*STEP);
+                int y=(a*(256-t)+b*t+128)/256;
+                box(c,LEFT+i*STEP+j,y,1,2,WHITE);
+            }
+        }
+        for (int i=0; i<BANDS; ++i) {
+            int x=LEFT+i*STEP, y=ZERO-gains[i]*3;
+            if (!preset && i==(int)v->selected) {
+                box(c,x-6,y-6,13,13,BLACK);
+                box(c,x-4,y-4,9,9,editing ? AMBER : WHITE);
+                if (!editing) box(c,x-2,y-2,5,5,BLACK);
+            } else box(c,x-2,y-2,5,5,WHITE);
+        }
+    }
+    if (preset) {
+        const char *name=preset_names[prefs.preset];
+        int width=label_width(name,10), x=160-width/2;
+        box(c,x-8,115,width+16,24,WHITE);
+        text(c,x,117,x+width,10,BLACK,name);
+        text(c,90,117,100,10,WHITE,"<");
+        text(c,220,117,230,10,WHITE,">");
+        return;
+    }
+    text(c,148,6,239,8,0xbdf7,"Свой");
+    char hz[16],db[12];
+    int gain=gains[v->selected];
+    append(number(hz,frequencies[v->selected])," Hz");
+    char *p=db;
+    if (gain) *p++=gain<0 ? '-' : '+';
+    append(number(p,gain<0 ? -gain : gain)," dB");
+    int a=label_width(hz,10), b=label_width(db,10), x=(320-a-b-24)/2;
+    box(c,editing ? x+a+18 : x-6,115,(editing ? b : a)+12,24,WHITE);
+    text(c,x,117,x+a,10,editing ? WHITE : BLACK,hz);
+    text(c,x+a+24,117,x+a+b+24,10,editing ? BLACK : WHITE,db);
 }
 
 static void options(Canvas *c,const View *v)
@@ -503,19 +616,7 @@ static void options(Canvas *c,const View *v)
     box(c,10,29,300,1,LINE);
     char buf[32];
     if (v->screen==EQUALIZER) {
-        for (unsigned i=0;i<BANDS;++i) {
-            int y=34+i*22, gain=prefs.eq[i];
-            bool on=v->selected==i;
-            Color ink=on?BLACK:WHITE;
-            if (on) box(c,8,y,304,22,WHITE);
-            append(number(buf,frequencies[i])," Hz");
-            text(c,14,y+3,88,8,ink,buf);
-            box(c,172,y+3,1,16,ink);
-            box(c,172+(gain<0?gain*6:0),y+9,(gain<0?-gain:gain)*6,4,ink);
-            buf[0]=gain<0?'-':'+';
-            append(number(buf+1,gain<0?-gain:gain)," dB");
-            right(c,304,y+3,ink,buf);
-        }
+        equalizer(c,v);
     } else if (v->screen==ART_MODE) {
         for (unsigned i=0;i<3;++i) {
             int y=42+i*31;
@@ -534,7 +635,9 @@ static void options(Canvas *c,const View *v)
     }
     box(c,10,146,300,1,LINE);
     text(c,10,150,310,8,WHITE,v->volume_menu ? "± громкость    Закрытие через 3 с" :
-        v->screen==EQUALIZER ? (v->editing ? "± уровень    Play готово" : "± полоса    Play изменить") :
+        v->screen==EQUALIZER ? (v->eq_focus==EQ_GAIN ? "± уровень    Play готово" :
+            v->eq_focus==EQ_BAND ? "± полоса  Play изменить  Back пресеты" :
+            prefs.preset==CUSTOM ? "± пресет    Play настроить" : "± пресет    Play готово") :
         v->screen==LISTENING ? "Back назад" : "± изменить    Back назад");
 }
 
@@ -548,6 +651,7 @@ static void flush(Canvas *c)
 void draw_view(const View *v)
 {
     bool track = v->screen == PLAYING;
+    wave_rate=v->sound.format.sample_rate;
     clear_scroll();
     render_age=hal_clock_milliseconds()-v->since;
     if (track && !has_art() && prefs.art!=1 && !v->volume_menu &&
