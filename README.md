@@ -1,23 +1,23 @@
-# Ferrite 0.3.1 · Graphical equalizer
+# Ferrite 0.3.2 · Anchored waveform
 
-**SNOWSKY Echo Mini 8 GB only · FRT031**
+**SNOWSKY Echo Mini 8 GB only · FRT032**
 
-Compare Flat, Pop, Bass, Jazz and Classical against a separate Custom curve. Menu opens the main list directly, and Back returns to the current track.
+The waveform now stays fixed at both ends while the center moves with the music. The release includes an animated capture of the emulated display.
 
 ### Installation
 
-Read [installation and recovery](https://github.com/wesdyqq/ferrite/blob/v0.3.1/docs/INSTALL.md) · [Инструкция на русском](https://github.com/wesdyqq/ferrite/blob/v0.3.1/docs/INSTALL.ru.md). Back up your files first. The 512 MB model is incompatible.
+Read [installation and recovery](https://github.com/wesdyqq/ferrite/blob/v0.3.2/docs/INSTALL.md) · [Инструкция на русском](https://github.com/wesdyqq/ferrite/blob/v0.3.2/docs/INSTALL.ru.md). Back up your files first. The 512 MB model is incompatible.
 
 - `HIFIEC90.IMG` — the original update image, 5,242,884 bytes.
-- `Ferrite-0.3.1-8GB.zip` — image, guides, licenses, captures and test report.
+- `Ferrite-0.3.2-8GB.zip` — image, guides, licenses, captures and test report.
 - `sources.tar.gz` — corresponding firmware sources with the pinned EchoPod engine.
 - `SHA256SUMS` — checksums for all uploaded assets.
 
-Image SHA-256: `e91c37a7ec63c26f18d5b58910bdd585f4a22433816009c2eb2e2d1785d50d68`
+Image SHA-256: `405f95b33225104030395b264c426985380aedf3a4f3b313379b695dfd9c6823`
 
 **Validation:** rebuilt byte-for-byte from this version’s source. `board-report.txt` records the emulated ARM run. Physical operation of this version has not been confirmed.
 
-[Compare v0.3.0 → v0.3.1](https://github.com/wesdyqq/ferrite/compare/v0.3.0...v0.3.1)
+[Compare v0.3.1 → v0.3.2](https://github.com/wesdyqq/ferrite/compare/v0.3.1...v0.3.2)
 
 ## Source
 

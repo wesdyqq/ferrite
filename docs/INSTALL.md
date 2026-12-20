@@ -1,4 +1,4 @@
-# Installing Ferrite 0.3.1 · FRT031
+# Installing Ferrite 0.3.2 · FRT032
 
 **SNOWSKY Echo Mini 8 GB only.** Do not rename the image or use it on the 512 MB model. This is experimental community firmware. A failed flash can require Mask ROM recovery and erase your data.
 
@@ -6,17 +6,17 @@
 
 1. Back up your files, charge the player, and have a working USB data cable ready.
 2. Obtain the official **8 GB** stock firmware separately. Read [Recovery](#recovery) first. If you cannot recover the player, postpone the update.
-3. Download `HIFIEC90.IMG` from [v0.3.1](https://github.com/wesdyqq/ferrite/releases/tag/v0.3.1). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
+3. Download `HIFIEC90.IMG` from [v0.3.2](https://github.com/wesdyqq/ferrite/releases/tag/v0.3.2). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
 
 Expected SHA-256 for the 5,242,884-byte image:
 
 ```text
-e91c37a7ec63c26f18d5b58910bdd585f4a22433816009c2eb2e2d1785d50d68
+405f95b33225104030395b264c426985380aedf3a4f3b313379b695dfd9c6823
 ```
 
-## Updating from Ferrite 0.3.0
+## Updating from Ferrite 0.3.1
 
-Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.3.0) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
+Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.3.1) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
 
 ## Installing from stock FiiO
 

@@ -277,53 +277,14 @@ static void files(Canvas *c, const View *v)
          "± выбор    Play открыть    Back назад");
 }
 
-// Signed displacement in sixteenths of a pixel. No history trails.
-static int16_t wave[WAVE_WIDTH];
 static unsigned wave_rate;
-
-void reset_scope(void)
-{
-    memset(wave,0,sizeof wave);
-}
 
 static void trace(void)
 {
+    if (!FERRITE_MOTION) return;
     int16_t pcm[WAVE_SAMPLES];
     sample_pcm(pcm,wave_rate);
-    // Two box filters form a triangular window. This removes rapid
-    // sign chatter from the drawing only, never from the audio stream.
-    enum { TAPS=16, VALID=WAVE_SAMPLES-2*(TAPS-1), MID=VALID/2 };
-    for (int pass=0; pass<2; ++pass) {
-        int sum=0;
-        for (int i=0; i<WAVE_SAMPLES-pass*(TAPS-1); ++i) {
-            sum+=pcm[i];
-            if (i>=TAPS-1) {
-                int first=pcm[i-TAPS+1];
-                pcm[i-TAPS+1]=sum/TAPS;
-                sum-=first;
-            }
-        }
-    }
-    // Anchor a periodic signal on its nearest upward zero crossing.
-    // Keep a fixed 320-sample span even for bass notes with no trigger.
-    int center=MID;
-    for (int d=0; d<=MID-WAVE_WIDTH/2; ++d) {
-        int a=MID+d, b=MID-d;
-        if (pcm[a-1]<=0 && pcm[a]>0) { center=a; break; }
-        if (pcm[b-1]<=0 && pcm[b]>0) { center=b; break; }
-    }
-    const int16_t *samples=pcm+center-WAVE_WIDTH/2;
-    int peak=0;
-    for (int i=0; i<WAVE_WIDTH; ++i) {
-        int mag=samples[i]<0 ? -samples[i] : samples[i];
-        if (mag>peak) peak=mag;
-    }
-    if (peak<32) { reset_scope(); return; }
-    // Shared gain preserves shape; the knee keeps quiet passages quieter.
-    for (int x=0; x<WAVE_WIDTH; ++x) {
-        int target=samples[x]*(17*16)/(peak+1200);
-        wave[x]=(wave[x]+2*target)/3;
-    }
+    advance_wave(pcm,hal_clock_milliseconds());
 }
 
 static Color gray(int coverage)
@@ -522,7 +483,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.3.1"); break;
+        case 0: append(p,"Ferrite 0.3.2"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -550,7 +511,7 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT031");
+            append(p,"  FRT032");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }

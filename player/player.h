@@ -84,6 +84,8 @@ typedef struct Media {
 extern Media media;
 void read_media(const char *path);
 void sample_pcm(int16_t *wave, unsigned rate);
+extern int16_t wave[WAVE_WIDTH];
+void advance_wave(const int16_t *pcm, uint32_t now);
 void draw_view(const View *view);
 void draw_scope(void);
 void draw_scroll(const View *view, uint32_t now);

@@ -4,7 +4,7 @@ set(ECHO_BOARD "echo-mini" CACHE STRING "" FORCE)
 set(ECHO_ENGINE_ONLY ON CACHE BOOL "")
 set(ECHO_INTERFACE ferrite CACHE STRING "")
 set(ECHO_RELEASE ON CACHE BOOL "")
-set(ECHO_FIRMWARE_VERSION "0.3.1" CACHE STRING "" FORCE)
+set(ECHO_FIRMWARE_VERSION "0.3.2" CACHE STRING "" FORCE)
 option(FERRITE_MOTION "Enable terminal animations and live waveform" ON)
 set(ECHO_BUILD_DEVICE ${CMAKE_CROSSCOMPILING} CACHE BOOL "")
 if(CMAKE_CROSSCOMPILING)
@@ -15,7 +15,7 @@ else()
 endif()
 add_subdirectory(.deps/echopod engine)
 add_library(ferrite STATIC player/app.c player/display.c player/media.c player/state.c
-    player/keys.c build/player-${arch}.o)
+    player/keys.c player/wave.c build/player-${arch}.o)
 target_link_libraries(ferrite PUBLIC echo_engine echo_fonts PRIVATE echo_compact echo_library_scan)
 target_include_directories(ferrite PRIVATE .deps/echopod/src/library)
 target_compile_definitions(ferrite PRIVATE FERRITE_MOTION=$<BOOL:${FERRITE_MOTION}>)
@@ -61,7 +61,7 @@ if(CMAKE_CROSSCOMPILING)
     endif()
     add_custom_target(ferrite_image
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/make_image.py
-            ${args} --brand Ferrite --build-tag FRT031 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
+            ${args} --brand Ferrite --build-tag FRT032 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/size_report.py
             --build ${CMAKE_BINARY_DIR}/engine --summary --nm ${CMAKE_NM}
         DEPENDS ${deps} VERBATIM)
