@@ -4,7 +4,7 @@ set(ECHO_BOARD "echo-mini" CACHE STRING "" FORCE)
 set(ECHO_ENGINE_ONLY ON CACHE BOOL "")
 set(ECHO_INTERFACE ferrite CACHE STRING "")
 set(ECHO_RELEASE ON CACHE BOOL "")
-set(ECHO_FIRMWARE_VERSION "0.3.2" CACHE STRING "" FORCE)
+set(ECHO_FIRMWARE_VERSION "0.3.3" CACHE STRING "" FORCE)
 option(FERRITE_MOTION "Enable terminal animations and live waveform" ON)
 set(ECHO_BUILD_DEVICE ${CMAKE_CROSSCOMPILING} CACHE BOOL "")
 if(CMAKE_CROSSCOMPILING)
@@ -61,7 +61,7 @@ if(CMAKE_CROSSCOMPILING)
     endif()
     add_custom_target(ferrite_image
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/make_image.py
-            ${args} --brand Ferrite --build-tag FRT032 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
+            ${args} --brand Ferrite --build-tag FRT033 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/size_report.py
             --build ${CMAKE_BINARY_DIR}/engine --summary --nm ${CMAKE_NM}
         DEPENDS ${deps} VERBATIM)
