@@ -83,9 +83,11 @@ typedef struct Media {
 } Media;
 extern Media media;
 void read_media(const char *path);
-void sample_pcm(int16_t *wave, unsigned rate);
+// The two channels become the real and imaginary inputs of one transform.
+typedef struct WaveSample { int16_t l,r; } WaveSample;
+void sample_pcm(WaveSample *samples, unsigned rate);
 extern int16_t wave[WAVE_WIDTH];
-void advance_wave(const int16_t *pcm, uint32_t now);
+void advance_wave(WaveSample *samples, uint32_t now);
 void draw_view(const View *view);
 void draw_scope(void);
 void draw_scroll(const View *view, uint32_t now);

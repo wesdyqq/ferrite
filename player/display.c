@@ -282,7 +282,7 @@ static unsigned wave_rate;
 static void trace(void)
 {
     if (!FERRITE_MOTION) return;
-    int16_t pcm[WAVE_SAMPLES];
+    WaveSample pcm[WAVE_SAMPLES];
     sample_pcm(pcm,wave_rate);
     advance_wave(pcm,hal_clock_milliseconds());
 }
@@ -483,7 +483,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.3.2"); break;
+        case 0: append(p,"Ferrite 0.3.3"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -511,7 +511,7 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT032");
+            append(p,"  FRT033");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }
