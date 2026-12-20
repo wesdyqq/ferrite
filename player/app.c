@@ -9,7 +9,6 @@
 #include "hal/clock.h"
 #include "hal/display.h"
 #include "hal/input.h"
-#include "hal/language.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "settings/settings.h"
@@ -30,7 +29,8 @@ static char folder[PATH_BYTES], track[PATH_BYTES], queue_folder[PATH_BYTES];
 static unsigned depth, page, parent[DEPTH], track_index, token;
 static enum Screen previous_screen;
 static bool dirty, dark, armed, usb_notice, parked, startup_failed;
-static bool booting, halting, russian;
+static bool booting, halting;
+static bool media_interrupted;
 static uint32_t sequence_start, next_frame;
 static unsigned frame_phase;
 static uint32_t scope_start, scope_last, scope_frames;
@@ -50,6 +50,8 @@ typedef struct Scan {
 } Scan;
 static Scan browser, queue;
 static HalDirEntry entry;
+static Row ahead;
+static bool prefetched;
 static int direction;
 static char earlier[PATH_BYTES];
 static unsigned earlier_index;
@@ -109,6 +111,7 @@ static void say(const char *msg)
 static void close_scan(Scan *s)
 {
     if (s == &queue) fav_remaining = 0;
+    if (s == &browser) prefetched=false;
     if (s->open) hal_dir_close(&s->dir);
     s->open = false;
 }
@@ -118,37 +121,40 @@ static bool begin(Scan *s, const char *path)
     close_scan(s);
     s->index = 0;
     s->open = hal_dir_open(&s->dir, path);
-    if (!s->open) say("Не удалось открыть папку");
+    if (!s->open) say(i18n_text(UI_BAD_FOLDER));
     return s->open;
 }
 
 static void sources(void)
 {
     close_scan(&browser);
-    depth = page = view.selected = 0;
+    depth = page = view.first = view.selected = 0;
     view.screen = SOURCES;
     view.count = 4;
     view.eq_focus = EQ_PRESET;
     view.scanning = view.more = false;
-    view.rows[0] = (Row){true, "Встроенная память"};
-    view.rows[1] = (Row){true, "Карта microSD"};
-    view.rows[2] = (Row){true, "Избранное"};
-    view.rows[3] = (Row){true, "Настройки"};
+    for (unsigned i=0; i<view.count; ++i) {
+        view.rows[i].folder=true;
+        copy(view.rows[i].name,i18n_text(UI_INTERNAL+i));
+    }
     dirty = true;
 }
 
 static void list(unsigned at)
 {
+    bool scrolling=view.screen==FILES;
     to_last = at == UINT32_MAX;
     if (to_last) at = 0;
-    page = at - at % ROWS;
-    view.selected = at % ROWS;
+    page = view.first = (view.screen==FILES && page && at==page-1) ? at :
+                        at>=ROWS ? at+1-ROWS : 0;
+    view.selected = at-page;
     view.screen = FILES;
-    view.folder = depth == 1 ? (folder[1] ? "Встроенная память" : "microSD") : base(folder);
+    view.folder = depth == 1 ? (folder[1] ? i18n_text(UI_INTERNAL) : "microSD") : base(folder);
     view.count = 0;
     view.more = false;
     view.scanning = begin(&browser, folder);
-    dirty = true;
+    if (scrolling && view.scanning) dirty=false;
+    else dirty=true;
 }
 
 static void remember_cursor(void)
@@ -163,11 +169,13 @@ static void favorites(unsigned at)
     unsigned n = favorite_count();
     if (at >= n) at = n ? n-1 : 0;
     fav_cursor = at;
-    fav_page = at - at%ROWS;
+    if (at<fav_page) fav_page=at;
+    if (at>=fav_page+ROWS) fav_page=at+1-ROWS;
+    view.first=fav_page;
     view.screen = FAVORITES;
-    view.folder = "Избранное";
+    view.folder = i18n_text(UI_FAVORITES);
     view.count = n-fav_page > ROWS ? ROWS : n-fav_page;
-    view.selected = at%ROWS;
+    view.selected = at-fav_page;
     view.more = fav_page+view.count < n;
     view.scanning = false;
     for (unsigned i=0; i<view.count; ++i) {
@@ -177,20 +185,31 @@ static void favorites(unsigned at)
     dirty = true;
 }
 
+static const enum Screen sections[] = {EQUALIZER,BRIGHTNESS,ART_MODE,LANGUAGE_MENU,DISPLAY_TIMER,FETCH,LISTENING};
 static void settings(enum Screen screen)
 {
-    static const char *const entries[] = {"Эквалайзер","Яркость","Экран трека","Ferrite Fetch","Прослушано"};
     view.screen = screen;
+    view.first = 0;
     view.eq_focus = EQ_PRESET;
     view.scanning = view.more = false;
     view.selected = screen == SETTINGS ? settings_index : 0;
-    view.count = screen == SETTINGS ? ROWS : screen == EQUALIZER ? BANDS : 0;
+    view.count = screen == EQUALIZER ? BANDS : 0;
     if (screen == SETTINGS) {
-        view.folder = "Настройки";
-        for (unsigned i=0; i<ROWS; ++i) {
-            view.rows[i].folder = true;
-            copy(view.rows[i].name, entries[i]);
-        }
+        view.count = sizeof sections/sizeof *sections;
+        if (view.selected>=ROWS) view.first=view.selected+1-ROWS;
+        view.folder = i18n_text(UI_SETTINGS);
+    } else if (screen == LANGUAGE_MENU) {
+        view.selected = prefs.language;
+        view.count = UI_LANGS;
+        view.folder = i18n_text(UI_LANGUAGE);
+    } else if (screen == DISPLAY_TIMER) {
+        view.selected = (prefs.timer+1)%TIMERS;
+        view.count = TIMERS;
+        view.folder = i18n_text(UI_TIMER);
+    } else if (screen == ART_MODE) {
+        view.selected = prefs.art-1;
+        view.count = 2;
+        view.folder = i18n_text(UI_ART);
     } else if (screen == FETCH) {
         view.card_mib = hal_storage_capacity_bytes() >> 20;
 #ifdef __arm__
@@ -246,7 +265,7 @@ static void checkpoint(void)
                prefs.position,prefs.listened_s*1000+prefs.remainder_ms,prefs.level,
                prefs.brightness,prefs.eq[0],prefs.art,prefs.mode,favorite_count(),prefs.preset);
 #endif
-    if (!state_save()) say("Ошибка записи настроек");
+    if (!state_save()) say(i18n_text(UI_BAD_SAVE));
 }
 
 static void parent_path(const char *path)
@@ -261,7 +280,8 @@ static void restore(void)
     if (!prefs.path[0] || startup_failed || view.track) return;
     read_media(prefs.path);
     if (!media.bytes || media.bytes != prefs.bytes) {
-        say("Трек недоступен");
+        cancel_media();
+        say(i18n_text(UI_MISSING));
         return;
     }
     if (media.duration && prefs.position >= media.duration) prefs.position = 0;
@@ -286,24 +306,25 @@ static void restore(void)
 
 static bool start_track(const char *path, unsigned index, bool show)
 {
-    if (startup_failed) { say("Перезагрузите плеер"); return false; }
+    if (startup_failed) { say(i18n_text(UI_RESTART)); return false; }
     if (++token == 0) ++token;
     armed = false;
     if (counting) account(hal_audio_status());
     counting = false;
     bool resume = restored && path == track;
     unsigned start = resume ? view.sound.position_ms : 0;
-    if (!resume) {
-        if (view.sound.state == HAL_AUDIO_PLAYING && !restored) hal_audio_pause();
-        read_media(path);
-        reset_scope();
-    }
-    if (!media.bytes || !hal_audio_play(path, start, token)) {
-        if (!resume && view.track) read_media(track);
-        say("Не удалось прочитать трек");
+    if (!hal_audio_play(path, start, token)) {
+        say(i18n_text(UI_BAD_TRACK));
         return false;
     }
+    if (!resume) {
+        cancel_media();
+        if (track != path) copy(track,path);
+        reset_scope();
+        read_media(track);
+    }
     restored = false;
+    media_interrupted=false;
     prefs.bytes = media.bytes;
     prefs.format = (HalAudioFormat){0};
     view.since = listened_at = hal_clock_milliseconds();
@@ -311,7 +332,6 @@ static bool start_track(const char *path, unsigned index, bool show)
     counting = true;
     change();
     if (show) fav_queue = view.screen == FAVORITES;
-    if (track != path) copy(track, path);
     track_index = index;
     view.track = base(track);
     view.starred = favorite_find(track) >= 0;
@@ -349,7 +369,7 @@ static void skip(int step, bool automatic)
         if (queue_mode == 2 && step > 0) at = (at + random_index(n>1 ? n-1 : 1))%n;
         fav_remaining = queue_mode ? n : step>0 ? n-at-1 : at;
         fav_next = cursor(at,n,step>0);
-        if (!fav_remaining) say("Конец избранного");
+        if (!fav_remaining) say(i18n_text(UI_END_STARS));
         return;
     }
     earlier[0] = 0;
@@ -369,7 +389,7 @@ static void scan(Scan *s)
         else if (--fav_remaining) fav_next = cursor(fav_next,favorite_count(),direction>0);
         return;
     }
-    if (!s->open) return;
+    if (!s->open || (s==&browser && prefetched)) return;
     for (unsigned i = 0; i < BATCH; ++i) {
         bool end = !hal_dir_next(&s->dir, &entry);
         if (!end && (entry.hidden || entry.name[0] == '.' || entry.name[0] == ':' ||
@@ -378,11 +398,20 @@ static void scan(Scan *s)
         unsigned index = s->index++;
         if (s == &browser) {
             if (to_last && !end) {
-                if (!(index%ROWS)) { page = index; view.count = 0; }
-                view.selected = index%ROWS;
+                if (view.count==ROWS) {
+                    memmove(view.rows,view.rows+1,(ROWS-1)*sizeof(Row));
+                    --view.count;
+                    view.first=++page;
+                }
+                view.selected = view.count;
             }
             if (end || index == page + ROWS) {
-                close_scan(s);
+                if (end) close_scan(s);
+                else {
+                    ahead.folder=entry.directory;
+                    copy(ahead.name,entry.name);
+                    prefetched=true;
+                }
                 if (!view.count && page) { list(0); return; }
                 view.more = !end;
                 view.scanning = false;
@@ -424,8 +453,8 @@ static void scan(Scan *s)
                 else if (direction>0 && queue_mode && !wrapping) {
                     wrapping = true;
                     begin(s,queue_folder);
-                } else if (direction<0) say("Начало папки");
-                else say("Конец папки");
+                } else if (direction<0) say(i18n_text(UI_START_FOLDER));
+                else say(i18n_text(UI_END_FOLDER));
                 return;
             }
             if (!action) continue;
@@ -445,7 +474,23 @@ static void open_row(void)
 {
     if (view.screen == SETTINGS) {
         settings_index = view.selected;
-        settings(EQUALIZER+settings_index);
+        settings(sections[settings_index]);
+        return;
+    }
+    if (view.screen == LANGUAGE_MENU) {
+        clear_scroll();
+        hal_audio_service();
+        if (load_language(view.selected)) {
+            if (prefs.language!=view.selected) {
+                prefs.language=view.selected;
+                change();
+            }
+        } else {
+            if (!load_language(prefs.language)) prefs.language=UI_EN;
+            say(i18n_text(UI_BAD_LANGUAGE));
+        }
+        hal_audio_service();
+        settings(SETTINGS);
         return;
     }
     if (view.screen == EQUALIZER && prefs.preset == CUSTOM) {
@@ -466,15 +511,16 @@ static void open_row(void)
     }
     Row *row = &view.rows[view.selected];
     if (row->folder) {
-        if (depth == DEPTH) { say("Слишком много вложенных папок"); return; }
+        if (depth == DEPTH) { say(i18n_text(UI_DEPTH)); return; }
         if (!depth) copy(folder, view.selected ? "/" : "/" VOLUME_INTERNAL_NAME);
-        else if (!path_join(folder, folder, row->name)) { say("Слишком длинный путь"); return; }
+        else if (!path_join(folder, folder, row->name)) { say(i18n_text(UI_PATH)); return; }
         parent[depth++] = page + view.selected;
         uint32_t h = hash_update(HASH_START,folder,length(folder));
+        ++view.listing;
         list(places[h%16].hash == h ? places[h%16].at : 0);
     } else {
         char path[PATH_BYTES];
-        if (!path_join(path, folder, row->name)) { say("Слишком длинный путь"); return; }
+        if (!path_join(path, folder, row->name)) { say(i18n_text(UI_PATH)); return; }
         close_scan(&queue);
         if (start_track(path, page + view.selected, true)) copy(queue_folder, folder);
     }
@@ -498,6 +544,7 @@ static void back(void)
     } else if (depth > 1) {
         unsigned n = (unsigned)(base(folder) - folder);
         folder[n == 1 ? 1 : n-1] = 0;
+        ++view.listing;
         list(parent[--depth]);
     } else if (*track) {
         previous_screen = view.screen;
@@ -508,14 +555,21 @@ static void back(void)
 
 static void blank(void)
 {
+#ifndef __arm__
+    if (getenv("FERRITE_TRACE")) printf("display off at %u ms\n",hal_clock_milliseconds());
+#endif
     view.volume_menu = false;
     hal_display_set_power(false);
     hal_audio_allow_slow_clock(true);
     dark = true;
 }
 
+uint32_t ferrite_screen_timeout(void) { return display_ms(prefs.timer); }
+
 void app_wake(void)
 {
+    if (media_interrupted && view.track) read_media(track);
+    media_interrupted=false;
     booting = halting = false;
     view.volume_menu = false;
     keys_reset();
@@ -531,7 +585,9 @@ void app_wake(void)
 
 void app_release_audio(void)
 {
-    if (browser.open) sources();
+    media_interrupted|=cancel_media();
+    if (browser.open && view.screen==FILES) sources();
+    else close_scan(&browser);
     close_scan(&queue);
     if (!restored) {
         hal_audio_pause();
@@ -568,7 +624,7 @@ void act(enum Command cmd)
 {
     if (halting || usb_notice) return;
     if (booting) { booting = false; invalidate_panel(); restore(); }
-    if (parked) { app_wake(); return; }
+    if (parked) { if (cmd==SHUTDOWN) app_wake(); return; }
     if (cmd != CLOSE_VOLUME) last_active = last_input = hal_clock_milliseconds();
     if (dark && (cmd == BACK || cmd == MAIN_MENU || cmd == OPEN || cmd == UP || cmd == DOWN)) {
         app_wake();
@@ -602,16 +658,18 @@ void act(enum Command cmd)
     case MODE:
         prefs.mode = cursor(prefs.mode,MODE_COUNT,1);
         change();
-        say(modes[prefs.mode]);
+        say(i18n_text(UI_NORMAL+prefs.mode));
         break;
     case STAR: {
         fav_remaining = 0;
         const char *path = track;
         if (!dark && view.screen == FAVORITES && view.count)
             path = favorite(fav_page+view.selected);
-        if (!*path) { say("Сначала выберите трек"); break; }
+        if (!*path) { say(i18n_text(UI_CHOOSE)); break; }
         bool removing = favorite_find(path) >= 0;
-        if (!favorite_toggle(path)) { say("Избранное заполнено"); break; }
+        if (!favorite_toggle(path)) { say(i18n_text(UI_FULL)); break; }
+        // A full page can change names while retaining the same count and offset.
+        if (view.screen == FAVORITES) ++view.listing;
         int pos = favorite_find(track);
         view.starred = pos >= 0;
         if (fav_queue && pos<0) fav_queue = false;
@@ -622,7 +680,7 @@ void act(enum Command cmd)
             view.screen = PLAYING;
         }
         change();
-        say(removing ? "Удалено из избранного" : "Добавлено в избранное");
+        say(i18n_text(removing ? UI_REMOVED : UI_ADDED));
         break;
     }
     case PAUSE:
@@ -664,8 +722,10 @@ void act(enum Command cmd)
             change();
             break;
         }
-        if (view.screen == ART_MODE) {
-            prefs.art = cursor(prefs.art,3,down);
+        if (view.screen == ART_MODE || view.screen == DISPLAY_TIMER) {
+            view.selected=cursor(view.selected,view.count,down);
+            if (view.screen==ART_MODE) prefs.art=view.selected+1;
+            else prefs.timer=(view.selected+TIMERS-1)%TIMERS;
             change();
             break;
         }
@@ -691,9 +751,23 @@ void act(enum Command cmd)
         }
         switch (view.screen != FILES ? 1 :
                  page_action(view.selected, view.count, cmd == DOWN, page != 0, view.more)) {
-        case 1: view.selected = cursor(view.selected, view.count, cmd == DOWN); break;
+        case 1:
+            view.selected = cursor(view.selected, view.count, down);
+            if (view.screen==SETTINGS) {
+                if (view.selected<view.first) view.first=view.selected;
+                if (view.selected>=view.first+ROWS) view.first=view.selected+1-ROWS;
+            }
+            break;
         case 2: list(page - 1); break;
-        case 3: list(page + ROWS); break;
+        case 3:
+            if (!prefetched) { list(page+ROWS); break; }
+            memmove(view.rows,view.rows+1,(ROWS-1)*sizeof(Row));
+            view.rows[ROWS-1]=ahead;
+            view.first=++page;
+            prefetched=view.more=false;
+            view.scanning=true;
+            dirty=false;
+            break;
         case 4: list(0); break;
         case 5: list(UINT32_MAX); break;
         }
@@ -705,11 +779,6 @@ void act(enum Command cmd)
 
 static ECHO_STARTUP_CODE void init(void)
 {
-    const uint8_t *pack;
-    uint32_t size;
-    russian = hal_language_pack(LANGUAGE_RUSSIAN, &pack, &size) && i18n_attach(pack, size);
-    if (!russian) i18n_detach();
-    hal_power_confirm_start(false);
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
     hal_system_set_usb_mode(HAL_USB_MODE_STORAGE);
     hal_system_set_usb_prompt(false);
@@ -732,23 +801,30 @@ void app_start(void)
     close_scan(&browser);
     close_scan(&queue);
     state_load();
+    media_interrupted=false;
     restored = counting = saving = fav_queue = false;
     random_seed = hal_clock_microseconds() ^ prefs.listened_s;
     const AppStartup *boot = app_startup_borrow();
     startup_failed = !boot || boot->magic != APP_STARTUP_MAGIC || !boot->start;
     boot_record(2, !startup_failed);
     if (!startup_failed) boot->start();
-    boot_record(3, russian && !startup_failed);
     app_startup_return();
     track[0] = 0;
-    russian = russian && !startup_failed;
+    bool loaded = load_language(prefs.language);
+    if (!loaded) prefs.language=UI_EN;
+#ifndef __arm__
+    if (getenv("FERRITE_TRACE")) printf("boot language=%s timeout=%u art=%u\n",
+        language_codes[prefs.language],display_ms(prefs.timer),prefs.art);
+#endif
+    boot_record(3,loaded);
     armed = false;
     view = (View){.level = prefs.level, .battery = hal_power_battery()};
     scope_frames = 0;
     jack = hal_audio_jack();
     low_battery_init(&battery_guard);
     sources();
-    if (startup_failed) say("Ошибка запуска. Перезагрузите плеер");
+    if (startup_failed) say(i18n_text(UI_START_FAILED));
+    else if (!loaded) say(i18n_text(UI_BAD_LANGUAGE));
     hal_input_drop_presses();
     dark = true;
     app_wake();
@@ -813,7 +889,7 @@ void app_step(void)
     unsigned end = playback_end(armed, status.state, status.failed, queue.open || fav_remaining);
     if (end) {
         armed = false;
-        if (end == 2) say("Ошибка воспроизведения");
+        if (end == 2) say(i18n_text(UI_PLAY_FAILED));
         else skip(1,true);
     }
     now = hal_clock_milliseconds();
@@ -837,10 +913,18 @@ void app_step(void)
         dirty = true;
     }
     if (status.state == HAL_AUDIO_PLAYING || queue.open || fav_remaining) last_active = now;
-    unsigned idle = idle_action(now - last_input, now - last_active, view.battery.usb_power);
+    unsigned idle = idle_action(now-last_input, now-last_active, view.battery.usb_power, ferrite_screen_timeout());
     if (idle == 2) { power_down(); return; }
     if (idle && !dark) blank();
     if (dark || usb_notice) { dirty = false; return; }
+    if (!dirty && !queue.open && !fav_remaining &&
+        media_step(counting,view.screen==PLAYING && prefs.art==1 && !view.volume_menu &&
+                            (!counting || status.position_ms))) {
+        dirty=view.screen==PLAYING && !view.volume_menu;
+        if (restored && media.duration && view.sound.position_ms>=media.duration)
+            view.sound.position_ms=0;
+        now=hal_clock_milliseconds();
+    }
     unsigned tick = view.screen == FETCH ? now/1000 : view.screen == LISTENING ?
                     prefs.listened_s : status.position_ms/1000;
     if ((view.screen == PLAYING || view.screen == FETCH || view.screen == LISTENING) &&
@@ -852,7 +936,8 @@ void app_step(void)
         uint32_t buffered = 100;
 #endif
         if (motion_step(0, 0, 1, buffered)) {
-            if (view.screen == PLAYING && counting && (prefs.art==2 || (!media.cover && !prefs.art))) {
+            if (list_moving() && !view.scanning) dirty=true;
+            if (view.screen == PLAYING && counting && prefs.art==2) {
                 draw_scope();
                 uint32_t completed = hal_clock_milliseconds();
                 if (!scope_frames || completed-scope_last > 250) {
@@ -866,10 +951,10 @@ void app_step(void)
                 } else ++scope_frames;
                 scope_last = completed;
             }
-            draw_scroll(&view,now);
+            if (!dirty) draw_scroll(&view,now);
         }
     }
-    if (dirty) {
+    if (dirty && !(view.screen==FILES && view.scanning && list_moving())) {
         last_second = tick;
         uint32_t start = hal_clock_microseconds();
         draw_view(&view);
@@ -898,7 +983,7 @@ void app_show_notice(const char *title, const char *message)
 const FrameStats *app_frame_stats(void) { return &stats; }
 const char *app_screen_title(void) { return view.screen == PLAYING ? "Playing" : "Files"; }
 int app_screen_depth(void) { return (int)depth; }
-bool app_idle(void) { return !browser.open && !queue.open && !fav_remaining && !dirty; }
+bool app_idle(void) { return (!browser.open || prefetched) && !queue.open && !fav_remaining && !dirty; }
 bool app_charging(void) { return parked; }
 
 // Storage-only USB. No settings database, artwork cache or index files.

@@ -22,15 +22,15 @@ static void exit_hint(void)
     uint8_t left = msc_left_mounted(&msc);
     if (left == last_mask || !left) return;
     last_mask = left;
-    app_show_notice(msc.stats.write_failures ? "USB / Ошибка записи" : "USB / Выход",
-                    left == 3 ? "Извлеките оба диска на ПК" :
-                    left == 2 ? "Извлеките microSD на ПК" : "Извлеките ECHO MINI на ПК");
+    app_show_notice(i18n_text(msc.stats.write_failures ? UI_USB_WRITE : UI_USB_EXIT),
+                    i18n_text(left == 3 ? STR_USB_CONNECTED_EJECT_BOTH :
+                              left == 2 ? UI_USB_CARD : UI_USB_INTERNAL));
 }
 
 static void check_writes(void)
 {
     if (msc.stats.write_failures || msc.stats.writes_after_eject) {
-        app_show_notice("USB / Ошибка записи", "Проверьте файлы на ПК. Нажмите Back");
+        app_show_notice(i18n_text(UI_USB_WRITE), i18n_text(UI_USB_CHECK));
         board_wait_for_key();
     }
 }

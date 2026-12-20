@@ -1,26 +1,83 @@
-# Ferrite 0.3.3 · Stereo spectrum
+<p align="center">
+  <img src="docs/media/boot.png" width="320" alt="Ferrite boot screen with dithered concentric waves">
+  <img src="docs/media/cover.png" width="320" alt="Now playing with embedded cover art and FLAC stream details">
+</p>
 
-**SNOWSKY Echo Mini 8 GB only · FRT033**
+<h1 align="center">Ferrite</h1>
+<p align="center">
+  Folder-first music firmware for the <strong>SNOWSKY Echo Mini · 8 GB</strong><br>
+  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.4.0"><strong>Download 0.4.0</strong></a> ·
+  <a href="docs/INSTALL.md">Installation &amp; recovery</a> ·
+  <a href="#controls">Controls</a> ·
+  <a href="docs/BUILD.md">Build from source</a> ·
+  <a href="docs/INSTALL.ru.md">По-русски</a>
+</p>
 
-Eight frequency bands drive a single curve. The visualizer tracks both stereo channels, including out-of-phase signals, and settles back to a straight line in silence.
+Open a folder, choose a track and press Play. Ferrite reads the internal drive or microSD directly, in filesystem order. There’s no library scan to wait for. On the next boot, your last track opens paused at the saved position.
 
-### Installation
+> [!IMPORTANT]
+> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.4.0 has been tested in SDL and EchoEmu. Physical playback was confirmed on 0.2.0 and 0.3.0.
 
-Read [installation and recovery](https://github.com/wesdyqq/ferrite/blob/v0.3.3/docs/INSTALL.md) · [Инструкция на русском](https://github.com/wesdyqq/ferrite/blob/v0.3.3/docs/INSTALL.ru.md). Back up your files first. The 512 MB model is incompatible.
+## Now playing
 
-- `HIFIEC90.IMG` — the original update image, 5,242,884 bytes.
-- `Ferrite-0.3.3-8GB.zip` — image, guides, licenses, captures and test report.
-- `sources.tar.gz` — corresponding firmware sources with the pinned EchoPod engine.
-- `SHA256SUMS` — checksums for all uploaded assets.
+<p align="center">
+  <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.4.0/board-wave.mp4"><img src="docs/media/board-wave.gif" width="640" alt="A single white curve reacts to bass, midrange and treble"></a><br>
+  <sub>EchoEmu · ARM display capture · <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.4.0/board-wave.mp4">Watch with I²S audio</a></sub>
+</p>
 
-Image SHA-256: `ed4f94f6ba6ecb63ed55d4c6645778463fbe9e39a7bd492b0b2a20b1491ec79f`
+Choose **Album cover** for embedded artwork or a local `cover.jpg` / `cover.png`. Playback starts first. Skip a track and Ferrite cancels the previous image job. In **Visualizer** mode, eight frequency bands bend a single line from bass on the left to treble on the right. Pause freezes it; silence brings it back to center.
 
-**Validation:** rebuilt byte-for-byte from this version’s source. `board-report.txt` records the emulated ARM run. Physical operation of this version has not been confirmed.
+| | |
+|---|---|
+| Audio | WAV (PCM16), FLAC, MP3, Ogg Vorbis, Opus, AAC-LC and ALAC in M4A |
+| Queue | Current folder or favorites · normal, repeat all, shuffle, repeat one |
+| Equalizer | Five bands, ±12 dB · Custom, Flat, Pop, Bass, Jazz, Classical |
+| Display | 320 × 170 RGB565 · adjustable brightness · 15 s, 30 s, 1 min, 2 min or always on |
+| Storage | USB mass storage · settings, favorites and resume position in `/.ferrite/` on the internal drive |
 
-[Compare v0.3.2 → v0.3.3](https://github.com/wesdyqq/ferrite/compare/v0.3.2...v0.3.3)
+Bluetooth and USB DAC modes are unavailable. Unplugging headphones pauses playback.
 
-## Source
+## Controls
 
-[Build instructions](docs/BUILD.md) · [Rattle control logic](src/player.rt) · [C application](player/app.c) · [Latest release](https://github.com/wesdyqq/ferrite/releases/latest)
+On battery, hold **Power** until the startup waves appear. The first boot is in Russian. Press **Menu**, select **Настройки → Язык / Language**, choose **English** and press **Play**. [See all five languages](docs/media/languages.png): English, Русский, Deutsch, 日本語 and Español.
 
-Ferrite is distributed under the [GNU GPL v3](LICENSE). It uses the [EchoPod engine and its dependencies](https://github.com/BasilSkyWalk/echopod/blob/a2f48f041e36f9ddc79a0ab2150e5d896b38b142/CREDITS.md). See the release for third-party notices.
+| Button | Browsing | Now playing |
+|---|---|---|
+| **− / +** | Move up / down; hold to scroll faster | Open volume, then tap or hold to adjust |
+| **Double − / +** | Move two rows | Previous / next track |
+| **Hold − / +** | Accelerate through the list | Seek in 10-second steps |
+| **Play** | Open or select | Pause / resume |
+| **Hold Play** | Cycle playback mode | Cycle playback mode |
+| **Menu** | Main menu | Main menu |
+| **Hold Menu** | In Favorites, remove the highlighted track | Toggle favorite |
+| **Back** | Up one level; from the main menu, return to the track | Previous screen |
+| **Power** | Toggle display; hold 2 s to shut down | Same, with playback controls active in the dark |
+
+The first volume tap leaves the level unchanged. The panel closes after three seconds or consumes the next non-volume button press. While connected by USB, **Back** shows which drives still need to be ejected on the computer.
+
+<details>
+<summary>Explore the menus · SDL simulator</summary>
+
+<p align="center">
+  <img src="docs/media/menus.gif" width="320" alt="Scrolling through a directory">
+  <img src="docs/media/presets.png" width="320" alt="Equalizer preset curves">
+</p>
+
+</details>
+
+## Inside Ferrite
+
+| Path | Responsibility |
+|---|---|
+| [`src/player.rt`](src/player.rt) | Rattle decisions for input, navigation, queues, sleep and frame scheduling |
+| [`player/`](player) | C application, display, artwork, DSP visualization, translations and storage |
+| [`tools/`](tools) | MIR-to-LLVM translation, language packs and font generation |
+| [`CMakeLists.txt`](CMakeLists.txt) | Integration with the pinned EchoPod engine and image packer |
+
+The ARM build draws in strips instead of keeping a full framebuffer. It skips visualizer updates when less than 35 ms of PCM remains. See the [build guide](docs/BUILD.md), [architecture notes](docs/ARCHITECTURE.md) and [0.4.0 emulator report](https://github.com/wesdyqq/ferrite/releases/download/v0.4.0/board-report.txt).
+
+## Credits & license
+
+Ferrite is independent community firmware, released under the [GNU GPL v3](LICENSE). It uses [EchoPod](https://github.com/BasilSkyWalk/echopod/tree/a2f48f041e36f9ddc79a0ab2150e5d896b38b142) for boot, drivers, filesystems, the audio engine, codecs, USB and image packaging. See [EchoPod’s credits](https://github.com/BasilSkyWalk/echopod/blob/a2f48f041e36f9ddc79a0ab2150e5d896b38b142/CREDITS.md) for ReChord, the recovery research and third-party libraries.
+
+The bundled glyphs come from [JetBrains Mono](player/OFL.txt) and [Noto Sans CJK JP](player/OFL-Noto.txt), both under the SIL Open Font License 1.1.

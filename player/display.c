@@ -42,8 +42,12 @@ static int glyph(unsigned cp)
     case 0x2026: return 161;
     case 0xb1: return 162;
     case 0x2013: case 0x2014: return 163;
-    default: return -1;
+    default: break;
     }
+    static const uint8_t latin[]={196,214,220,223,228,246,252,193,201,205,211,218,209,225,233,237,243,250,241};
+    if (cp<256) for (unsigned i=0;i<sizeof latin;++i)
+        if (latin[i]==cp) return 164+i;
+    return -1;
 }
 
 static int scroll_x;
@@ -59,22 +63,29 @@ static void text(Canvas *c, int x, int y, int end, int w, Color color, const cha
         const char *start = s;
         unsigned cp = utf8_next(&s);
         int index = glyph(cp);
-        if (!scrolling && *s && x+2*w > end) { index = 161; s = ""; }
-        if (index < 0 && cp >= 128) {
-            if (x+2*w <= left) { x+=2*w; continue; }
+        int advance=index<0 ? 16 : w;
+        if (!scrolling && x+advance+(*s ? w : 0)>end) {
+            index=161;
+            advance=w;
+            s="";
+        }
+        if (x+advance<=left) { x+=advance; continue; }
+        const uint16_t *jp=index<0 ? language_glyph(cp) : NULL;
+        if (index < 0 && cp >= 128 && !jp) {
             // Keep the engine's international glyph packs for non-atlas tags.
             char single[5] = {0};
             for (int i = 0; i < 4 && start+i < s; ++i) single[i] = start[i];
             Canvas clipped = canvas_clipped(c, (Rect){left,y,end-left,h});
             text_draw(&clipped, (TextStyle){&FONT_INTER_REGULAR_16, color},
                       (Point){x, y+h/2+6}, single);
-            x += 2*w;
+            x += advance;
             continue;
         }
         if (index < 0) index = '?'-32;
-        if (x+w <= left) { x+=w; continue; }
+        int inset=jp ? (h-16)/2 : 0;
         for (int yy = y > top ? y : top; yy < y+h && yy < top+STRIP; ++yy) {
-            unsigned bits = font[index*h+yy-y];
+            if (jp && (yy<y+inset || yy>=y+inset+16)) continue;
+            unsigned bits = jp ? jp[yy-y-inset] : font[index*h+yy-y];
             Color *p = pixels+(yy-top)*320;
             while (bits) {
                 int px = x+__builtin_ctz(bits);
@@ -82,7 +93,7 @@ static void text(Canvas *c, int x, int y, int end, int w, Color color, const cha
                 bits &= bits-1;
             }
         }
-        x += w;
+        x += advance;
     }
 }
 
@@ -115,7 +126,7 @@ static int offset_at(int distance, uint32_t age)
 static int label_width(const char *s,int w)
 {
     int width=0;
-    for (const char *p=s; *p;) width += glyph(utf8_next(&p))<0 ? 2*w : w;
+    for (const char *p=s; *p;) width += glyph(utf8_next(&p))<0 ? 16 : w;
     return width;
 }
 
@@ -246,35 +257,116 @@ static void icon(Canvas *c, int x, int y, unsigned kind, Color ink, Color ground
     }
 }
 
-static void files(Canvas *c, const View *v)
+// Selection is already committed by act(). Only the LCD follows this tween.
+// Retain the outgoing edges of a five-row window during accelerated repeats.
+enum { EDGE=2, SLIDE_MS=100 };
+static struct {
+    Row cache[ROWS+2*EDGE];
+    enum Screen screen;
+    unsigned first, count, listing;
+    int from, target, offset, bar, shift;
+    uint32_t start;
+    bool valid, moving;
+} slide;
+
+bool list_moving(void) { return slide.moving; }
+
+static void position_list(const View *v,uint32_t now)
+{
+    bool entries=v->screen==FILES || v->screen==FAVORITES;
+    int height=v->screen==SOURCES ? 27 : 22;
+    int delta=(int)v->first-(int)slide.first;
+    int target=(int)(v->selected-(v->screen==SETTINGS ? v->first : 0))*height;
+    bool reset=!slide.valid || slide.screen!=v->screen || slide.listing!=v->listing || !FERRITE_MOTION ||
+               delta < -EDGE || delta > EDGE;
+    if (entries && (reset || delta || slide.count!=v->count)) {
+        Row *cache=slide.cache;
+        if (reset) memset(cache,0,sizeof slide.cache);
+        else if (delta>0) memmove(cache,cache+delta,sizeof slide.cache-delta*sizeof(Row));
+        else if (delta<0) memmove(cache-delta,cache,sizeof slide.cache+delta*(int)sizeof(Row));
+        memcpy(cache+EDGE,v->rows,v->count*sizeof(Row));
+    }
+    if (reset) {
+        slide.target=slide.bar=target;
+        slide.shift=0;
+        slide.moving=false;
+    } else if (target!=slide.target || delta) {
+        slide.from=slide.bar;
+        slide.offset=slide.shift+delta*height;
+        slide.target=target;
+        slide.start=now;
+        slide.moving=true;
+    }
+    slide.first=v->first;
+    slide.count=v->count;
+    slide.listing=v->listing;
+    slide.screen=v->screen;
+    slide.valid=true;
+    if (slide.moving) {
+        uint32_t age=now-slide.start;
+        slide.moving=age<SLIDE_MS;
+        int t=slide.moving ? (int)age*256/SLIDE_MS : 256;
+        // Same smoothstep as the EQ spline. Retarget from the last LCD frame.
+        int m=t*t*(768-2*t)>>16;
+        slide.bar=(slide.from*(256-m)+target*m+128)>>8;
+        slide.shift=(slide.offset*(256-m)+128)>>8;
+    }
+}
+
+static void list_rows(Canvas *c,const View *v)
 {
     bool root = v->screen == SOURCES;
-    marquee(c, 10, 2, 242, 12, WHITE, BLACK, root ? "Ferrite" : v->folder);
-    if (root) box(c, 97, 21, 11, 2, WHITE);
-    box(c, 10, 29, 300, 1, LINE);
-    if (!v->count || v->scanning)
-        text(c, 10, 78, 310, 10, WHITE, v->scanning ? "Чтение…" :
-             v->screen == FAVORITES ? "Удерживайте Menu на треке" : "Нет музыки");
-    else for (unsigned i = 0; i < v->count; ++i) {
-        int height = root ? 27 : 22;
-        int y = (root ? 34 : 33) + (int)i*height;
-        if (y >= c->bounds.y+STRIP || y+height <= c->bounds.y) continue;
-        bool selected = i == v->selected;
-        Color ink = selected ? BLACK : WHITE, bg = selected ? WHITE : BLACK;
-        if (selected) box(c, 8, y, 304, height, WHITE);
-        if (v->screen == SETTINGS) {
-            char n[]={'0','1'+i,0};
-            text(c,16,y+height/2-8,34,8,ink,n);
-        } else icon(c, 16, y+height/2-7, root ? (i<2?i:i+2) :
-                    v->screen==FAVORITES ? 4 : v->rows[i].folder ? 2 : 3, ink, bg);
-        if (selected) marquee(c,40,y+height/2-10,290,10,ink,bg,v->rows[i].name);
-        else text(c, 40, y+height/2-10, 290, 10, ink, v->rows[i].name);
-        if (v->rows[i].folder) text(c, 295, y+height/2-10, 306, 10, ink, ">");
+    bool picker=v->screen==LANGUAGE_MENU;
+    bool choice=v->screen==ART_MODE || v->screen==DISPLAY_TIMER;
+    bool entries=v->screen==FILES || v->screen==FAVORITES;
+    int height=root ? 27 : 22, first=root ? 34 : 33, top=c->bounds.y;
+    if (top<30) {
+        marquee(c,10,2,242,12,WHITE,BLACK,root ? "Ferrite" : v->folder);
+        if (root) box(c,97,21,11,2,WHITE);
+        box(c,10,29,300,1,LINE);
+        return;
     }
-    box(c, 10, 146, 300, 1, LINE);
-    text(c, 10, 150, 312, 8, v->notice ? AMBER : WHITE,
-         v->notice ? v->notice : root && v->track ? "± выбор   Play открыть   Back к треку" :
-         "± выбор    Play открыть    Back назад");
+    if (!v->count || v->scanning)
+        text(c,10,78,310,10,WHITE,i18n_text(v->scanning ? UI_READING :
+             v->screen==FAVORITES ? UI_NO_FAVORITES : UI_NO_MUSIC));
+    else if (top<150) {
+        for (int j=entries ? -EDGE : 0; j<(entries ? ROWS+EDGE : (int)v->count); ++j) {
+            int y=first+(j-(v->screen==SETTINGS ? (int)v->first : 0))*height+slide.shift;
+            if (y>=top+STRIP || y+height<=top || y>=143 || y+height<=first) continue;
+            int ty=y+height/2-10;
+            if (entries || root) {
+                const Row *row=root ? v->rows+j : slide.cache+EDGE+j;
+                if (!*row->name || (j>=(int)v->count && slide.shift>=0)) continue;
+                icon(c,16,ty+3,root ? (j<2?j:j+2) : v->screen==FAVORITES ? 4 :
+                     row->folder ? 2 : 3,WHITE,BLACK);
+                if (!slide.moving && j==(int)v->selected)
+                    marquee(c,40,ty,290,10,WHITE,BLACK,row->name);
+                else text(c,40,ty,290,10,WHITE,row->name);
+                if (row->folder) text(c,295,ty,306,10,WHITE,">");
+            } else if (choice) {
+                text(c,16,ty,304,10,WHITE,i18n_text((v->screen==ART_MODE ? UI_COVER : UI_15S)+j));
+            } else {
+                char n[]={'0','1'+j,0};
+                text(c,16,ty+2,34,8,WHITE,picker ? language_codes[j] : n);
+                text(c,40,ty,290,10,WHITE,picker ? language_names[j] : i18n_text(UI_EQ+j));
+                if (!picker || j==prefs.language) text(c,295,ty,306,10,WHITE,picker ? "*" : ">");
+            }
+        }
+        if (top==30) box(c,0,30,320,first-30,BLACK);
+        if (top==140) box(c,0,143,320,7,BLACK);
+        // Invert the actual pixels: glyphs stay legible across both edges.
+        for (int y=top; y<top+STRIP; ++y)
+            if (y>=first+slide.bar && y<first+slide.bar+height)
+                for (int x=8;x<312;++x) pixels[(y-top)*320+x]^=WHITE;
+        if (!slide.moving && line_count && lines[line_count-1].y>=first) {
+            lines[line_count-1].ink=BLACK;
+            lines[line_count-1].bg=WHITE;
+        }
+    }
+    box(c,10,146,300,1,LINE);
+    text(c,10,150,312,8,v->notice ? AMBER : WHITE,
+         v->notice ? v->notice : i18n_text(choice ? UI_CHANGE_HINT : picker ? UI_PICK :
+                                            root && v->track ? UI_NAV_TRACK : UI_NAV));
 }
 
 static unsigned wave_rate;
@@ -409,8 +501,8 @@ static void playing(Canvas *c, const View *v)
             box(c, 11, 8, 3, 12, AMBER);
             box(c, 17, 8, 3, 12, AMBER);
         } else box(c, 11, 9, 10, 10, WHITE);
-        text(c,29,6,104,8,WHITE,play ? "Играет" : pause ? "Пауза" : "Стоп");
-        text(c,134,6,245,8,WHITE,modes[prefs.mode]);
+        text(c,29,6,104,8,WHITE,i18n_text(play ? UI_PLAYING : pause ? UI_PAUSED : UI_STOPPED));
+        text(c,134,6,245,8,WHITE,i18n_text(UI_NORMAL+prefs.mode));
         if (v->starred) icon(c,104,7,4,AMBER,BLACK);
         else text(c,106,6,122,8,WHITE,"-");
     }
@@ -419,7 +511,7 @@ static void playing(Canvas *c, const View *v)
     bool lossless=f.codec==HAL_AUDIO_CODEC_FLAC || f.codec==HAL_AUDIO_CODEC_ALAC ||
                   f.codec==HAL_AUDIO_CODEC_WAV;
     const char *codec=(unsigned)f.codec < sizeof codecs/sizeof *codecs ? codecs[f.codec] : "";
-    bool live=!has_art() && prefs.art!=1;
+    bool live=prefs.art==2;
     if (live) wave_info(c,title,codec,f,lossless);
     else {
         if (has_art()) {
@@ -483,7 +575,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.3.3"); break;
+        case 0: append(p,"Ferrite 0.4.0"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -511,7 +603,7 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT033");
+            append(p,"  FRT040");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }
@@ -547,7 +639,7 @@ static void equalizer(Canvas *c,const View *v)
         }
     }
     if (preset) {
-        const char *name=preset_names[prefs.preset];
+        const char *name=i18n_text(UI_CUSTOM+prefs.preset);
         int width=label_width(name,10), x=160-width/2;
         box(c,x-8,115,width+16,24,WHITE);
         text(c,x,117,x+width,10,BLACK,name);
@@ -555,7 +647,7 @@ static void equalizer(Canvas *c,const View *v)
         text(c,220,117,230,10,WHITE,">");
         return;
     }
-    text(c,148,6,239,8,0xbdf7,"Свой");
+    text(c,158,6,242,8,0xbdf7,i18n_text(UI_CUSTOM));
     char hz[16],db[12];
     int gain=gains[v->selected];
     append(number(hz,frequencies[v->selected])," Hz");
@@ -571,35 +663,30 @@ static void equalizer(Canvas *c,const View *v)
 static void options(Canvas *c,const View *v)
 {
     if (v->screen==FETCH) { fetch(c,v); return; }
-    const char *name = v->volume_menu ? "Громкость" : v->screen==EQUALIZER ? "Эквалайзер" :
-        v->screen==BRIGHTNESS ? "Яркость" : v->screen==ART_MODE ? "Экран трека" : "Прослушано";
+    const char *name = i18n_text(v->volume_menu ? UI_VOLUME : v->screen==EQUALIZER ? UI_EQ :
+        v->screen==BRIGHTNESS ? UI_LIGHT : v->screen==ART_MODE ? UI_ART : UI_TIME);
     text(c,10,2,242,12,WHITE,name);
     box(c,10,29,300,1,LINE);
     char buf[32];
     if (v->screen==EQUALIZER) {
         equalizer(c,v);
-    } else if (v->screen==ART_MODE) {
-        for (unsigned i=0;i<3;++i) {
-            int y=42+i*31;
-            if (prefs.art==i) box(c,8,y,304,29,WHITE);
-            text(c,16,y+4,304,10,prefs.art==i?BLACK:WHITE,artwork[i]);
-        }
     } else if (v->screen==LISTENING) {
         elapsed_text(buf,prefs.listened_s);
         text(c,10,69,310,12,WHITE,buf);
-        text(c,10,99,310,8,WHITE,"Часы : минуты : секунды");
+        text(c,10,99,310,8,WHITE,i18n_text(UI_UNITS));
     } else {
         unsigned value=v->volume_menu?v->level:prefs.brightness, max=v->volume_menu?50:10;
         number(append(number(buf,value)," / "),max);
         text(c,10,56,310,12,WHITE,buf);
         for (unsigned i=0;i<max;++i) box(c,10+i*300/max,91,300/max-1,22,i<value?WHITE:LINE);
     }
+    if (v->volume_menu) return;
     box(c,10,146,300,1,LINE);
-    text(c,10,150,310,8,WHITE,v->volume_menu ? "± громкость    Закрытие через 3 с" :
-        v->screen==EQUALIZER ? (v->eq_focus==EQ_GAIN ? "± уровень    Play готово" :
-            v->eq_focus==EQ_BAND ? "± полоса  Play изменить  Back пресеты" :
-            prefs.preset==CUSTOM ? "± пресет    Play настроить" : "± пресет    Play готово") :
-        v->screen==LISTENING ? "Back назад" : "± изменить    Back назад");
+    text(c,10,150,310,8,WHITE,i18n_text(
+        v->screen==EQUALIZER ? (v->eq_focus==EQ_GAIN ? UI_GAIN_HINT :
+            v->eq_focus==EQ_BAND ? UI_BAND_HINT :
+            prefs.preset==CUSTOM ? UI_TUNE_HINT : UI_PRESET_HINT) :
+        v->screen==LISTENING ? UI_BACK_HINT : UI_CHANGE_HINT));
 }
 
 static void flush(Canvas *c)
@@ -612,6 +699,10 @@ static void flush(Canvas *c)
 void draw_view(const View *v)
 {
     bool track = v->screen == PLAYING;
+    bool list=!v->volume_menu && !track && (v->screen<=SETTINGS || v->screen==LANGUAGE_MENU ||
+                                           v->screen==ART_MODE || v->screen==DISPLAY_TIMER);
+    if (list && !v->scanning && v->count) position_list(v,hal_clock_milliseconds());
+    else slide.valid=slide.moving=false;
     wave_rate=v->sound.format.sample_rate;
     clear_scroll();
     render_age=hal_clock_milliseconds()-v->since;
@@ -623,9 +714,9 @@ void draw_view(const View *v)
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
         canvas_clear(&c, track && has_art() && !v->volume_menu ? media.color : BLACK);
         if (v->screen!=FETCH) battery(&c, v);
-        if (v->volume_menu || v->screen>SETTINGS) options(&c,v);
+        if (list) list_rows(&c,v);
+        else if (v->volume_menu || v->screen>SETTINGS) options(&c,v);
         else if (track) playing(&c, v);
-        else files(&c, v);
         Rect r;
         if (frame_diff_changed(&diff,c.bounds,pixels,&r)) {
             if (start<0) start=r.y;
@@ -679,8 +770,9 @@ void boot_record(unsigned step, uint32_t value)
     *p++ = ' ';
     const char *label = step == 0 ? "cpu " : step == 1 ? "lcd " :
                         step == 2 ? (value ? "startup ok" : "startup failed") :
-                        value ? "i18n ru" : "i18n fallback";
+                        value ? "i18n " : "i18n fallback";
     while (*label) *p++ = *label++;
+    if (step==3 && value) p=append(p,language_codes[prefs.language]);
     if (!step) {
         p = number(p, value);
         *p++ = 'M'; *p++ = 'H'; *p++ = 'z';

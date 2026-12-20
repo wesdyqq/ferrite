@@ -1,0 +1,88 @@
+# ID | width in half-width cells | ru | en | de | ja | es
+# Keep the root, settings, EQ, playback mode and artwork groups contiguous.
+UI_INTERNAL|25|Встроенная память|Internal storage|Interner Speicher|内蔵メモリー|Memoria interna
+UI_CARD|25|Карта microSD|microSD card|microSD-Karte|microSDカード|Tarjeta microSD
+UI_FAVORITES|25|Избранное|Favorites|Favoriten|お気に入り|Favoritos
+UI_SETTINGS|19|Настройки|Settings|Einstellungen|設定|Ajustes
+UI_EQ|19|Эквалайзер|Equalizer|Equalizer|イコライザー|Ecualizador
+UI_LIGHT|19|Яркость|Brightness|Helligkeit|明るさ|Brillo
+UI_ART|19|Экран трека|Now playing screen|Wiedergabeansicht|再生画面|Pantalla de música
+UI_LANGUAGE|19|Язык / Language|Language|Sprache / Language|言語 / Language|Idioma / Language
+UI_TIMER|19|Таймер экрана|Screen timeout|Display-Timeout|画面消灯時間|Apagar pantalla
+UI_FETCH|25|Ferrite Fetch|Ferrite Fetch|Ferrite Fetch|Ferrite Fetch|Ferrite Fetch
+UI_TIME|19|Прослушано|Listening time|Hörzeit|総再生時間|Tiempo de escucha
+UI_CUSTOM|10|Свой|Custom|Manuell|カスタム|Personal
+UI_FLAT|10|Ровно|Flat|Neutral|フラット|Plano
+UI_POP|10|Поп|Pop|Pop|ポップ|Pop
+UI_BASS|10|Бас|Bass|Bass|低音強調|Graves
+UI_JAZZ|10|Джаз|Jazz|Jazz|ジャズ|Jazz
+UI_CLASSIC|10|Классика|Classical|Klassik|クラシック|Clásica
+UI_NORMAL|13|Обычный|Normal|Normal|通常再生|Normal
+UI_REPEAT_ALL|13|Повтор всех|Repeat all|Alle wdh.|全曲リピート|Repetir todo
+UI_SHUFFLE|13|Вразброс|Shuffle|Zufällig|シャッフル|Aleatorio
+UI_REPEAT_ONE|13|Повтор одного|Repeat one|Titel wdh.|1曲リピート|Repetir una
+UI_15S|27|15 секунд|15 seconds|15 Sekunden|15秒|15 segundos
+UI_30S|27|30 секунд|30 seconds|30 Sekunden|30秒|30 segundos
+UI_60S|27|1 минута|1 minute|1 Minute|1分|1 minuto
+UI_120S|27|2 минуты|2 minutes|2 Minuten|2分|2 minutos
+UI_NEVER|27|Отключено|Never|Nie|オフ|Nunca
+UI_COVER|27|Обложка|Album cover|Albumcover|アルバムアート|Portada
+UI_WAVE|27|Визуализатор|Visualizer|Visualisierung|ビジュアライザー|Visualizador
+UI_PLAYING|9|Играет|Playing|Spielt|再生中|Sonando
+UI_PAUSED|9|Пауза|Paused|Pause|一時停止|Pausa
+UI_STOPPED|9|Стоп|Stopped|Gestoppt|停止|Detenido
+UI_VOLUME|19|Громкость|Volume|Lautstärke|音量|Volumen
+UI_UNITS|37|Часы : минуты : секунды|Hours : minutes : seconds|Stunden : Minuten : Sekunden|時 : 分 : 秒|Horas : minutos : segundos
+UI_READING|30|Чтение…|Reading…|Wird gelesen…|読み込み中…|Leyendo…
+UI_NO_FAVORITES|30|Удерживайте Menu на треке|Hold Menu on a track|Bei einem Titel Menu halten|曲を選んでMenuを長押し|Mantén Menu sobre una pista
+UI_NO_MUSIC|30|Нет музыки|No music|Keine Musik|曲がありません|No hay música
+UI_NAV|37|± выбор    Play открыть    Back назад|± select    Play open    Back return|± wählen   Play öffnen   Back zurück|± 選択   Play 開く   Back 戻る|± elegir   Play abrir   Back volver
+UI_NAV_TRACK|37|± выбор   Play открыть   Back к треку|± select    Play open    Back to song|± wählen   Play öffnen   Back Titel|± 選択   Play 開く   Back 再生画面|± elegir   Play abrir   Back a pista
+UI_PICK|37|± выбор   Play применить  Back отмена|± select    Play apply    Back cancel|± wählen  Play setzen  Back abbrechen|± 選択   Play 決定   Back 取消|± elegir  Play aplicar  Back cancelar
+UI_GAIN_HINT|37|± уровень    Play готово|± gain    Play done|± Pegel    Play fertig|± ゲイン   Play 完了|± ganancia    Play listo
+UI_BAND_HINT|37|± полоса  Play изменить  Back пресеты|± band   Play edit   Back presets|± Band  Play ändern  Back Profile|± 帯域   Play 調整   Back プリセット|± banda   Play editar   Back perfiles
+UI_TUNE_HINT|37|± пресет    Play настроить|± preset    Play adjust|± Profil    Play anpassen|± プリセット   Play 調整|± perfil    Play ajustar
+UI_PRESET_HINT|37|± пресет    Play готово|± preset    Play done|± Profil    Play fertig|± プリセット   Play 完了|± perfil    Play listo
+UI_BACK_HINT|37|Back назад|Back return|Back zurück|Back 戻る|Back volver
+UI_CHANGE_HINT|37|± изменить    Back назад|± change    Back return|± ändern    Back zurück|± 変更   Back 戻る|± cambiar    Back volver
+UI_BAD_FOLDER|37|Не удалось открыть папку|Can't open folder|Ordner lässt sich nicht öffnen|フォルダーを開けません|No se puede abrir la carpeta
+UI_BAD_SAVE|37|Ошибка записи настроек|Couldn't save settings|Speichern fehlgeschlagen|設定を保存できません|No se pudieron guardar los ajustes
+UI_BAD_LANGUAGE|37|Ошибка загрузки языка|Couldn't load language|Sprache nicht geladen|言語を読み込めません|No se pudo cargar el idioma
+UI_MISSING|37|Трек недоступен|Track unavailable|Titel nicht verfügbar|曲が見つかりません|Pista no disponible
+UI_RESTART|37|Перезагрузите плеер|Restart the player|Player neu starten|再起動してください|Reinicia el reproductor
+UI_BAD_TRACK|37|Не удалось прочитать трек|Can't read track|Titel nicht lesbar|曲を読み込めません|No se puede leer la pista
+UI_END_STARS|37|Конец избранного|End of favorites|Ende der Favoriten|お気に入りの最後です|Fin de favoritos
+UI_START_FOLDER|37|Начало папки|Start of folder|Ordneranfang|フォルダーの先頭です|Inicio de la carpeta
+UI_END_FOLDER|37|Конец папки|End of folder|Ordnerende|フォルダーの最後です|Fin de la carpeta
+UI_DEPTH|37|Слишком много вложенных папок|Too many nested folders|Zu viele Unterordner|フォルダーの階層が深すぎます|Demasiadas subcarpetas
+UI_PATH|37|Слишком длинный путь|Path too long|Pfad zu lang|パスが長すぎます|Ruta demasiado larga
+UI_CHOOSE|37|Сначала выберите трек|Select a track first|Zuerst einen Titel wählen|先に曲を選んでください|Elige primero una pista
+UI_FULL|37|Избранное заполнено|Favorites full|Favoritenliste voll|お気に入りがいっぱいです|Lista de favoritos llena
+UI_REMOVED|37|Удалено из избранного|Removed from favorites|Aus Favoriten entfernt|お気に入りから削除しました|Se quitó de favoritos
+UI_ADDED|37|Добавлено в избранное|Added to favorites|Zu Favoriten hinzugefügt|お気に入りに追加しました|Se añadió a favoritos
+UI_START_FAILED|37|Ошибка запуска. Перезагрузите плеер|Startup failed. Restart the player|Startfehler. Player neu starten|起動エラー。再起動してください|Error de inicio. Reinicia el equipo
+UI_PLAY_FAILED|37|Ошибка воспроизведения|Playback error|Wiedergabefehler|再生エラー|Error de reproducción
+UI_USB_WRITE|25|USB / Ошибка записи|USB / Write error|USB / Schreibfehler|USB / 書き込みエラー|USB / Error de escritura
+UI_USB_EXIT|25|USB / Выход|USB / Disconnect|USB / Trennen|USB / 取り外し|USB / Desconectar
+UI_USB_CARD|37|Извлеките microSD на ПК|Eject microSD on your PC|microSD am PC auswerfen|PCでmicroSDを取り出してください|Expulsa la microSD en el PC
+UI_USB_INTERNAL|37|Извлеките ECHO MINI на ПК|Eject ECHO MINI on your PC|ECHO MINI am PC auswerfen|PCでECHO MINIを取り出してください|Expulsa ECHO MINI en el PC
+UI_USB_CHECK|37|Проверьте файлы на ПК. Нажмите Back|Check files on PC. Press Back|Dateien am PC prüfen. Back drücken|PCでファイルを確認後、Backを押す|Revisa los archivos en PC. Pulsa Back
+STR_USB_COMPUTER_FOUND|37|Подключение к компьютеру…|Connecting to computer…|Verbindung zum PC…|PCに接続中…|Conectando al ordenador…
+STR_USB_CONNECTED_EJECT_BOTH|37|Извлеките оба диска на ПК|Eject both drives on your PC|Beide Laufwerke am PC auswerfen|PCで両方のドライブを取り出す|Expulsa ambas unidades en el PC
+STR_USB_CONNECTED_EJECT_ONE|37|Извлеките диск на ПК для выхода|Eject drive on PC to disconnect|Zum Trennen am PC auswerfen|PCでドライブを取り出すと終了|Expulsa la unidad en el PC para salir
+STR_USB_UNPLUGGED_TITLE|25|USB без извлечения|USB not safely ejected|USB nicht ausgeworfen|USBの取り外しエラー|USB sin expulsar
+STR_USB_UNPLUGGED_MESSAGE|37|Возможна потеря данных. Проверьте ПК|Changes may be lost. Check files|Datenverlust möglich. Dateien prüfen|データ消失の恐れ。ファイルを確認|Posible pérdida de datos. Compruébalo
+STR_USB_NO_CODE|37|Ошибка USB. Перезагрузите плеер|USB error. Restart the player|USB-Fehler. Player neu starten|USBエラー。再起動してください|Error USB. Reinicia el reproductor
+STR_RESCAN_RESTART_NEEDED|37|Завершите обновление перезагрузкой|Restart to finish the update|Zum Abschließen neu starten|再起動して更新を完了してください|Reinicia para terminar de actualizar
+STR_UPDATE_TITLE|25|Обновление|Update|Update|更新|Actualización
+STR_UPDATE_CHECKING|37|Проверка {0}|Checking {0}|Prüfe {0}|{0} を確認中|Verificando {0}
+STR_UPDATE_DONT_UNPLUG|37|Не отключайте USB и питание. {0}%|Keep USB and power on. {0}%|USB und Strom nicht trennen. {0}%|USBと電源を切らないでください {0}%|No desconectes ni apagues. {0}%
+STR_UPDATE_INSTALLING_FIIO|25|Установка FiiO|Installing FiiO|Installiere FiiO|FiiOをインストール中|Instalando FiiO
+STR_UPDATE_INSTALLING|25|Установка обновления|Installing update|Installiere Update|更新中|Instalando actualización
+STR_UPDATE_FIIO_INSTALLED|25|FiiO установлена|FiiO installed|FiiO installiert|FiiOの導入完了|FiiO instalado
+STR_UPDATE_INSTALLED|25|Обновление установлено|Update installed|Update installiert|更新完了|Actualización instalada
+STR_UPDATE_UNPLUG_AND_RESTART|37|Отключите USB и перезагрузите плеер|Unplug USB and restart the player|USB trennen. Player neu starten|USBを外して再起動してください|Desconecta el USB y reinicia
+STR_UPDATE_FAILED|25|Ошибка обновления|Update failed|Update fehlgeschlagen|更新失敗|Error de actualización
+STR_UPDATE_RETRY|37|Не выключая, скопируйте файл снова|Keep power on and copy file again|Nicht ausschalten. Neu kopieren|電源を切らずに再度コピーする|Sin apagar, copia el archivo de nuevo
+STR_UPDATE_NOT_INSTALLED|25|Обновление не установлено|Update not installed|Update nicht installiert|更新できません|Actualización no aplicada
+STR_UPDATE_INVALID_IMAGE|37|Ошибка: {0}|Invalid: {0}|Fehler: {0}|無効: {0}|Error: {0}

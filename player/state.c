@@ -19,7 +19,6 @@ int strcmp(const char *s, const char *t)
 
 Preferences prefs;
 const uint16_t frequencies[BANDS] = {60, 250, 1000, 4000, 12000};
-const char *const preset_names[PRESET_COUNT] = {"Свой", "Ровно", "Поп", "Бас", "Джаз", "Классика"};
 static const int8_t curves[PRESET_COUNT][BANDS] = {
     [FLAT]      = {0,  0,  0,  0, 0},
     [POP]       = {2, -1,  2,  3, 1},
@@ -33,8 +32,6 @@ const int8_t *eq_gains(void)
     return prefs.preset == CUSTOM ? prefs.eq : curves[prefs.preset];
 }
 
-const char *const modes[] = {"Обычный", "Повтор всех", "Shuffle", "Повтор одного"};
-const char *const artwork[] = {"Авто", "Обложка", "Визуализатор"};
 
 void apply_eq(void)
 {
@@ -148,6 +145,9 @@ void state_load(void)
     reindex();
     stars_dirty = false;
     prefs = state.header.magic ? state.data : (Preferences){.brightness=6, .level=10, .preset=FLAT};
+    if (prefs.language>=UI_LANGS) prefs.language=UI_RU;
+    if (prefs.timer>=TIMERS) prefs.timer=0;
+    if (!prefs.art) prefs.art=1;
     state.data = prefs;
 }
 

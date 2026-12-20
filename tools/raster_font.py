@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 start = monotonic()
 chars = [*range(32, 127), *range(0x410, 0x450), 0x401, 0x451, 0x2026, 0xb1, 0x2014]
+chars.extend(map(ord, "ÄÖÜßäöüÁÉÍÓÚÑáéíóúñ"))
 print("0/3 0%, 0s, ETA: пока неизвестно", flush=True)
 with Path("player/mono.inc").open("w") as out:
     print("// JetBrains Mono subset. See OFL.txt and tools/raster_font.py.", file=out)

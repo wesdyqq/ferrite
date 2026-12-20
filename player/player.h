@@ -1,11 +1,18 @@
 #pragma once
 
 #include "app/app.h"
+#include "core/i18n.h"
 #include "hal/audio.h"
 #include "hal/power.h"
 
 enum { ROWS = 5, PATH_BYTES = 256 };
-enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING };
+enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING, LANGUAGE_MENU, DISPLAY_TIMER };
+enum { TIMERS=5 };
+enum { UI_RU, UI_EN, UI_DE, UI_JA, UI_ES, UI_LANGS };
+extern const char *const language_names[UI_LANGS];
+extern const char *const language_codes[UI_LANGS];
+bool load_language(unsigned id);
+const uint16_t *language_glyph(unsigned cp);
 enum Command {
     NONE, BLANK, SHUTDOWN, BACK, MAIN_MENU, OPEN, PAUSE, VOLUME_MENU,
     LOUDER, QUIETER, NEXT, PREVIOUS, REWIND, FORWARD, UP, DOWN, MODE, STAR, CLOSE_VOLUME
@@ -21,13 +28,12 @@ typedef struct Preferences {
     uint8_t level, brightness, mode, art, fav_queue;
     // First zero-filled byte of the old journal's pad: 0.3.0 means CUSTOM.
     _Alignas(4) uint8_t preset;
+    uint8_t language; // 0.3.x reserved byte, zero selects Russian
+    uint8_t timer;    // 0.3.x reserved byte, zero selects 30 seconds
 } Preferences;
 extern Preferences prefs;
 extern const uint16_t frequencies[BANDS];
-extern const char *const preset_names[PRESET_COUNT];
 const int8_t *eq_gains(void);
-extern const char *const modes[MODE_COUNT];
-extern const char *const artwork[3];
 void state_load(void);
 bool state_save(void);
 void apply_eq(void);
@@ -49,7 +55,8 @@ uint32_t command(uint32_t screen, uint32_t key, uint32_t held);
 uint32_t volume(uint32_t level, uint32_t up);
 uint32_t cursor(uint32_t index, uint32_t count, uint32_t down);
 uint32_t seek_target(uint32_t position, uint32_t forward);
-uint32_t idle_action(uint32_t since_key, uint32_t inactive, uint32_t usb);
+uint32_t idle_action(uint32_t since_key, uint32_t inactive, uint32_t usb, uint32_t timeout);
+uint32_t display_ms(uint32_t timer);
 uint32_t long_press(uint32_t key, uint32_t elapsed);
 uint32_t page_action(uint32_t index, uint32_t count, uint32_t down, uint32_t before, uint32_t after);
 uint32_t queue_action(uint32_t index, uint32_t current, uint32_t forward, uint32_t directory);
@@ -71,6 +78,7 @@ typedef struct View {
     const char *folder, *track, *notice;
     HalAudioStatus sound;
     HalBattery battery;
+    unsigned first, listing;
 } View;
 
 enum { ART = 112, BOOT_MS = 850, HALT_MS = 250, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
@@ -83,12 +91,15 @@ typedef struct Media {
 } Media;
 extern Media media;
 void read_media(const char *path);
+bool cancel_media(void);
+bool media_step(bool playing,bool visible);
 // The two channels become the real and imaginary inputs of one transform.
 typedef struct WaveSample { int16_t l,r; } WaveSample;
 void sample_pcm(WaveSample *samples, unsigned rate);
 extern int16_t wave[WAVE_WIDTH];
 void advance_wave(WaveSample *samples, uint32_t now);
 void draw_view(const View *view);
+bool list_moving(void);
 void draw_scope(void);
 void draw_scroll(const View *view, uint32_t now);
 void clear_scroll(void);

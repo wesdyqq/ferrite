@@ -1,6 +1,7 @@
 #include "player.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+#include "hal/clock.h"
 #include "image/cover_image.h"
 #include "tags_internal.h"
 #include <stddef.h>
@@ -8,9 +9,48 @@
 Media media;
 _Static_assert((int)ART == COVER_GRID_SIZE, "cover decoder size");
 
+// Suspend only at parser boundaries, never inside filesystem or audio HAL.
+// One job owns one file. Discarding its stack is safe at every yield point.
+static HalFile file;
+static const char *song;
+static bool active, opened, changed, artwork;
+static uint32_t slice;
+#ifdef __arm__
+#define SCRATCH __attribute__((section(".noinit"),aligned(8)))
+static uint32_t stack[2304] SCRATCH;
+static uint32_t *caller, *worker;
+__attribute__((naked,noinline)) static void swap(uint32_t **, uint32_t *)
+{
+    __asm__ volatile("push {r4-r11,lr}\n"
+                     "str sp,[r0]\n"
+                     "mov sp,r1\n"
+                     "pop {r4-r11,pc}");
+}
+static void suspend(void) { swap(&worker,caller); }
+#else
+#include <ucontext.h>
+#include <stdlib.h>
+#include <stdio.h>
+#define SCRATCH _Alignas(8)
+static uint32_t stack[32768];
+static ucontext_t caller,worker;
+static void suspend(void) { swapcontext(&worker,&caller); }
+#endif
+static SCRATCH union { TrackTags tags; uint8_t arena[69*1024]; } scratch;
+
+void art_checkpoint(void)
+{
+#ifdef __arm__
+    if (hal_clock_microseconds()-slice>=1500) suspend();
+#else
+    // Headless SDL advances its clock only between app_step calls.
+    if (++slice>=96) suspend();
+#endif
+}
+
 static bool read_bytes(void *ctx, uint32_t offset, void *target, uint32_t bytes)
 {
-    hal_system_keep_alive();
+    art_checkpoint();
     HalFile *file = ctx;
     return offset <= file->size && bytes <= file->size - offset &&
            hal_file_read(*file, offset, target, bytes);
@@ -21,7 +61,7 @@ static bool read_bytes(void *ctx, uint32_t offset, void *target, uint32_t bytes)
 static uint16_t tint(const uint16_t *thumb)
 {
     unsigned sum[3] = {0}, total = 0;
-    for (unsigned i = 0; i < COVER_GRID_HALF_CELLS; i += 3) {
+    for (unsigned i = 0; i < ART*ART; i += 11) {
         unsigned c = thumb[i], r = (c >> 11) * 2, g = (c >> 5) & 63, b = (c & 31) * 2;
         unsigned hi = r > g ? r : g, lo = r < g ? r : g;
         if (b > hi) hi = b;
@@ -38,47 +78,43 @@ static uint16_t tint(const uint16_t *thumb)
 static bool decode(ByteSource bytes, uint32_t offset, uint32_t length)
 {
     if (!length || length > 2*1024*1024) return false;
-    // The decoder core is stopped only at a track boundary. Its temporary
-    // arena is returned before the next audio module starts.
-    uint32_t size;
-    uint8_t *ram = hal_system_borrow_scratch(&size);
-    if (!ram) return false;
-    uint32_t small = COVER_GRID_HALF_CELLS * sizeof(uint16_t);
-    bool ok = false;
-    if (size > small) {
-        uint16_t *thumb = (uint16_t *)(ram + size - small);
-        ImageSource source = {bytes.read, bytes.context, offset, length};
-        ok = cover_image_decode(source, ram, size-small, media.art, thumb) == COVER_IMAGE_OK;
-        if (ok) media.color = tint(thumb);
-    }
-    hal_system_return_scratch();
+#ifndef __arm__
+    if (getenv("FERRITE_TRACE")) printf("art begin %s\n",song);
+#endif
+    ImageSource source = {bytes.read, bytes.context, offset, length};
+    bool ok=cover_image_decode(source,scratch.arena,sizeof scratch.arena,media.art,NULL)==COVER_IMAGE_OK;
+    if (ok) media.color=tint(media.art);
     return ok;
 }
 
-void read_media(const char *path)
+static void close_file(void)
 {
-    static TrackTags tags;
-    HalFile file;
-    media.cover = false;
-    media.color = media.duration = 0;
-    media.bytes = 0;
-    media.title[0] = media.artist[0] = media.album[0] = 0;
-    if (!hal_file_open(&file, path)) return;
-    media.bytes = file.size;
+    if (opened) hal_file_close(&file);
+    opened=false;
+}
+
+static void load(const char *path)
+{
     ByteSource bytes = {read_bytes, &file};
-    if (track_tags_read(bytes, file.size, track_tags_format_for_name(path), &tags)) {
+    TrackTags *tags=&scratch.tags;
+    if (track_tags_read(bytes, file.size, track_tags_format_for_name(path), tags)) {
         TagPictureReader reader = {0};
         ByteSource image;
         for (unsigned i = 0; i < PATH_BYTES; ++i) {
-            media.title[i] = tags.text[TAG_TITLE][i];
-            media.artist[i] = tags.text[TAG_ARTIST][i];
-            media.album[i] = tags.text[TAG_ALBUM][i];
+            media.title[i] = tags->text[TAG_TITLE][i];
+            media.artist[i] = tags->text[TAG_ARTIST][i];
+            media.album[i] = tags->text[TAG_ALBUM][i];
         }
-        media.duration = tags.duration_ms;
-        if (tags_open_picture(&reader, bytes, file.size, &tags.picture, &image))
-            media.cover = decode(image, tags.picture.offset, tags.picture.length);
+        media.duration = tags->duration_ms;
+        TagPicture picture=tags->picture;
+        changed=true;
+        artwork=true;
+        suspend();
+        if (tags_open_picture(&reader, bytes, file.size, &picture, &image))
+            media.cover = decode(image, picture.offset, picture.length);
     }
-    hal_file_close(&file);
+    if (!artwork) { artwork=true; suspend(); }
+    close_file();
     if (media.cover) return;
     char name[PATH_BYTES];
     unsigned start = 0;
@@ -90,11 +126,74 @@ void read_media(const char *path)
     const char *names[] = {"cover.jpg", "cover.png"};
     for (unsigned i = 0; i < 2 && !media.cover; ++i) {
         for (unsigned j = 0; j < sizeof "cover.jpg"; ++j) name[start+j] = names[i][j];
-        if (hal_file_open(&file, name)) {
+        art_checkpoint();
+        if ((opened=hal_file_open(&file, name))) {
             media.cover = decode(bytes, 0, file.size);
-            hal_file_close(&file);
+            close_file();
         }
     }
+}
+
+static void run_job(void)
+{
+    load(song);
+    close_file();
+    changed|=media.cover;
+    active=false;
+#ifndef __arm__
+    if (getenv("FERRITE_TRACE")) printf("art done=%u %s\n",media.cover,song);
+#endif
+    suspend();
+}
+
+bool cancel_media(void)
+{
+    bool interrupted=active;
+#ifndef __arm__
+    if (active && getenv("FERRITE_TRACE")) printf("art cancel %s\n",song);
+#endif
+    close_file();
+    changed=active=artwork=false;
+    return interrupted;
+}
+
+void read_media(const char *path)
+{
+    cancel_media();
+    media.cover=false;
+    media.color=media.duration=media.bytes=0;
+    media.title[0]=media.artist[0]=media.album[0]=0;
+    if (!(opened=hal_file_open(&file,path))) return;
+    media.bytes=file.size;
+    song=path;
+#ifdef __arm__
+    worker=stack+sizeof stack/sizeof *stack-9;
+    worker[8]=(uintptr_t)run_job;
+#else
+    getcontext(&worker);
+    worker.uc_stack.ss_sp=stack;
+    worker.uc_stack.ss_size=sizeof stack;
+    worker.uc_link=&caller;
+    makecontext(&worker,run_job,0);
+#endif
+    active=true;
+}
+
+bool media_step(bool playing,bool visible)
+{
+    if (!active || (artwork && !visible)) return false;
+#ifdef __arm__
+    if (playing && hal_audio_stats().buffered_ms<35) return false;
+    slice=hal_clock_microseconds();
+    swap(&caller,worker);
+#else
+    (void)playing;
+    slice=0;
+    swapcontext(&caller,&worker);
+#endif
+    bool redraw=changed;
+    changed=false;
+    return redraw;
 }
 
 // Keep the analyser at 22.05 or 24 kHz. Lower-rate source tracks are

@@ -49,7 +49,13 @@ static void transition(HalKeyTransition t)
             act(VOLUME_MENU);
         }
         pending = KEY_COUNT;
-        if (k >= 2 && key_context() == 3) act(CLOSE_VOLUME);
+        if (k >= 2 && key_context() == 3) {
+            // Consume the entire physical press, including repeats and release.
+            *p = (Press){.down=true, .fired=true};
+            keys[0] = keys[1] = (Press){0};
+            act(CLOSE_VOLUME);
+            return;
+        }
         *p = (Press){.down=true, .start=t.time_ms, .context=key_context(), .second=second};
     } else if (p->down) {
         p->down = false;

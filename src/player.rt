@@ -91,13 +91,21 @@ pub fn seek_target(position: u32, forward: u32) -> u32 {
 
 // The display follows input. Power follows playback and input independently.
 #[total]
-pub fn idle_action(since_key: u32, inactive: u32, usb: u32) -> u32
+pub fn display_ms(timer: u32) -> u32 {
+    if timer == 1 { 60000 }
+    else if timer == 2 { 120000 }
+    else if timer == 3 { 0 }
+    else if timer == 4 { 15000 }
+    else { 30000 }
+}
+
+#[total]
+pub fn idle_action(since_key: u32, inactive: u32, usb: u32, timeout: u32) -> u32
     ensures { result ≤ 2 }
 {
-    if since_key < 30000 { 0 }
-    else if inactive < 300000 { 1 }
-    else if usb == 1 { 1 }
-    else { 2 }
+    let blank = if timeout == 0 { 0 } else if since_key >= timeout { 1 } else { 0 };
+    if inactive < 300000 { blank }
+    else if usb == 1 { blank } else { 2 }
 }
 
 // Unsigned elapsed time is supplied by the wrapping millisecond clock.
