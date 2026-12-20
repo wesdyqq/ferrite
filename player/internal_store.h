@@ -1,0 +1,24 @@
+// Included after board/storage.c: use the same mounted volume and cache as
+// playback. Never give other HAL clients a writable internal BlockDevice.
+#include <string.h>
+bool ferrite_store(const char *path, const void *data, uint32_t size);
+bool ferrite_store(const char *path, const void *data, uint32_t size)
+{
+    FatVolume *v = mounted(INTERNAL_VOLUME);
+    if (!v) return false;
+    FatFile file;
+    v->device.write = emmc_volume_write;
+    FatReserveResult r = fat_reserve(v, path, size);
+    bool ok = (r == FAT_RESERVE_CREATED || r == FAT_RESERVE_EXISTS) &&
+              fat_open(v, path, &file) && file.size == size &&
+              fat_write(v, &file, 0, data, size);
+    v->device.write = NULL;
+    // Validate the new copy before allowing the journal to alternate again.
+    uint32_t sector[FAT_SECTOR_SIZE/4];
+    if (ok) ok = fat_open(v, path, &file);
+    for (uint32_t at = 0; ok && at < size; at += FAT_SECTOR_SIZE) {
+        ok = fat_read(v, &file, at, sector, sizeof sector) &&
+             !memcmp(sector, (const uint8_t *)data + at, sizeof sector);
+    }
+    return ok;
+}

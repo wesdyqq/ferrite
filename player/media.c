@@ -61,8 +61,10 @@ void read_media(const char *path)
     HalFile file;
     media.cover = false;
     media.color = media.duration = 0;
-    media.title[0] = media.artist[0] = 0;
+    media.bytes = 0;
+    media.title[0] = media.artist[0] = media.album[0] = 0;
     if (!hal_file_open(&file, path)) return;
+    media.bytes = file.size;
     ByteSource bytes = {read_bytes, &file};
     if (track_tags_read(bytes, file.size, track_tags_format_for_name(path), &tags)) {
         TagPictureReader reader = {0};
@@ -70,6 +72,7 @@ void read_media(const char *path)
         for (unsigned i = 0; i < PATH_BYTES; ++i) {
             media.title[i] = tags.text[TAG_TITLE][i];
             media.artist[i] = tags.text[TAG_ARTIST][i];
+            media.album[i] = tags.text[TAG_ALBUM][i];
         }
         media.duration = tags.duration_ms;
         if (tags_open_picture(&reader, bytes, file.size, &tags.picture, &image))

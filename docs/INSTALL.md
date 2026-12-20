@@ -1,4 +1,4 @@
-# Installing Ferrite 0.2.0 · FRT020
+# Installing Ferrite 0.3.0 · FRT030
 
 **SNOWSKY Echo Mini 8 GB only.** Do not rename the image or use it on the 512 MB model. This is experimental community firmware. A failed flash can require Mask ROM recovery and erase your data.
 
@@ -6,13 +6,17 @@
 
 1. Back up your files, charge the player, and have a working USB data cable ready.
 2. Obtain the official **8 GB** stock firmware separately. Read [Recovery](#recovery) first. If you cannot recover the player, postpone the update.
-3. Download `HIFIEC90.IMG` from [v0.2.0](https://github.com/wesdyqq/ferrite/releases/tag/v0.2.0). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
+3. Download `HIFIEC90.IMG` from [v0.3.0](https://github.com/wesdyqq/ferrite/releases/tag/v0.3.0). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
 
 Expected SHA-256 for the 5,242,884-byte image:
 
 ```text
-99d0b91da2e4cd6816b7534198a248f54c9abe9e2e41aaeb245267eb80a45b00
+203e92383b73e65455dc1b29ae9e2ffcb607cadcda511c3064fc365fd17ed951
 ```
+
+## Updating from Ferrite 0.2.0
+
+Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.2.0) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
 
 ## Installing from stock FiiO
 
