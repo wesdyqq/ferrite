@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/boot.png" width="320" alt="Ferrite boot screen with dithered concentric waves">
+  <img src="docs/media/fetch.png" width="320" alt="Ferrite Fetch in EchoEmu showing firmware version, CPU, memory and storage">
   <img src="docs/media/cover.png" width="320" alt="Now playing with embedded cover art and FLAC stream details">
 </p>
 
