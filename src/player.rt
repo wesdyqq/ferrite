@@ -108,3 +108,18 @@ pub fn playback_end(armed: u32, state: u32, failed: u32, pending: u32) -> u32 {
     else if failed == 1 { 2 }
     else { 1 }
 }
+
+// 0 = keep the last frame, 1 = animate, 2 = finish the sequence.
+// The PCM queue takes priority over the display deadline.
+#[total]
+pub fn motion_step(age: u32, duration: u32, due: u32, buffered: u32) -> u32
+    ensures { result ≤ 2 }
+{
+    if duration != 0 {
+        if age >= duration { 2 }
+        else if due == 1 { 1 }
+        else { 0 }
+    } else if buffered < 35 { 0 }
+    else if due == 1 { 1 }
+    else { 0 }
+}

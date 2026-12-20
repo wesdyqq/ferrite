@@ -25,6 +25,10 @@ static char folder[PATH_BYTES], track[PATH_BYTES], queue_folder[PATH_BYTES];
 static unsigned depth, page, parent[DEPTH], track_index, token;
 static enum Screen previous_screen;
 static bool dirty, dark, armed, usb_notice, parked, startup_failed;
+static bool booting, halting, russian;
+static uint32_t sequence_start, next_frame;
+static unsigned frame_phase, reveal;
+static enum Screen shown;
 static uint32_t last_input, last_active, notice_time, last_second, last_battery;
 static HalAudioJack jack;
 static LowBattery battery_guard;
@@ -136,7 +140,13 @@ static bool start_track(const char *path, unsigned index, bool show)
     if (startup_failed) { say("Перезагрузите плеер"); return false; }
     if (++token == 0) ++token;
     armed = false;
+    if (view.sound.state == HAL_AUDIO_PLAYING) hal_audio_pause();
+    read_media(path);
+    reset_scope();
     if (!hal_audio_play(path, 0, token)) {
+        media.cover = false;
+        media.title[0] = media.artist[0] = 0;
+        media.duration = media.color = 0;
         say("Не удалось прочитать трек");
         return false;
     }
@@ -260,6 +270,10 @@ static void blank(void)
 
 void app_wake(void)
 {
+    booting = halting = false;
+    reveal = 0;
+    shown = view.screen;
+    next_frame = hal_clock_milliseconds();
     last_active = last_input = hal_clock_milliseconds();
     hal_audio_allow_slow_clock(false);
     invalidate_panel();
@@ -294,7 +308,12 @@ static void act(enum Command cmd)
     view.notice = NULL;
     switch (cmd) {
     case BLANK: blank(); break;
-    case SHUTDOWN: power_down(); break;
+    case SHUTDOWN:
+        if (!FERRITE_MOTION) { power_down(); break; }
+        app_release_audio();
+        halting = true;
+        sequence_start = next_frame = last_input;
+        break;
     case BACK: back(); break;
     case SWITCH:
         if (view.screen == PLAYING) back();
@@ -336,6 +355,7 @@ static void input(uint32_t now)
         unsigned k = t.key;
         if (k >= KEY_COUNT) continue;
         if (t.pressed) {
+            if (booting) { booting = false; invalidate_panel(); dirty = true; }
             keys[k].down = true;
             keys[k].start = t.time_ms;
             keys[k].fired = false;
@@ -359,8 +379,8 @@ static ECHO_STARTUP_CODE void init(void)
 {
     const uint8_t *pack;
     uint32_t size;
-    if (!hal_language_pack(LANGUAGE_RUSSIAN, &pack, &size) || !i18n_attach(pack, size))
-        i18n_detach();
+    russian = hal_language_pack(LANGUAGE_RUSSIAN, &pack, &size) && i18n_attach(pack, size);
+    if (!russian) i18n_detach();
     hal_power_confirm_start(false);
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
     hal_system_set_usb_mode(HAL_USB_MODE_STORAGE);
@@ -378,13 +398,18 @@ void app_startup_return(void) { hal_system_release_startup(); }
 
 void app_start(void)
 {
+    boot_record(0, hal_system_clock_mhz());
+    boot_record(1, hal_display_panel_id());
     close_scan(&browser);
     close_scan(&queue);
     const AppStartup *boot = app_startup_borrow();
     startup_failed = !boot || boot->magic != APP_STARTUP_MAGIC || !boot->start;
+    boot_record(2, !startup_failed);
     if (!startup_failed) boot->start();
+    boot_record(3, russian && !startup_failed);
     app_startup_return();
     track[0] = 0;
+    russian = russian && !startup_failed;
     armed = false;
     view = (View){.level = 10, .battery = hal_power_battery()};
     jack = hal_audio_jack();
@@ -397,11 +422,36 @@ void app_start(void)
     app_wake();
 }
 
+// Deadlines follow the clock, not the number of frames actually rendered.
+static bool frame_due(uint32_t now)
+{
+    uint32_t late = now - next_frame;
+    if (late >= 0x80000000u) return false;
+    if (late > 16) next_frame = now;
+    frame_phase = (frame_phase+1)%3;
+    next_frame += frame_phase ? 17 : 16;
+    return true;
+}
+
 void app_step(void)
 {
     uint32_t now = hal_clock_milliseconds();
     hal_audio_service();
-    input(now);
+    if (!halting) input(now);
+    now = hal_clock_milliseconds();
+    if ((booting || halting) && !usb_notice) {
+        uint32_t age = now - sequence_start;
+        unsigned action = motion_step(age, halting ? HALT_MS : BOOT_MS, frame_due(now), 0);
+        if (action == 1) {
+            if (halting) draw_halt(age);
+            else draw_boot(age);
+        }
+        if (action != 2) return;
+        if (halting) { halting = false; power_down(); return; }
+        booting = false;
+        invalidate_panel();
+        dirty = true;
+    }
     if (parked) {
         if (!hal_power_battery().usb_power) hal_power_off();
         return;
@@ -452,7 +502,35 @@ void app_step(void)
     if (idle == 2) { power_down(); return; }
     if (idle && !dark) blank();
     if (dark || usb_notice) { dirty = false; return; }
+    // Reveal the new screen once, top to bottom. A fresh key command always
+    // wins over the remaining slices, including a reversal mid-transition.
+    bool changed = shown != view.screen;
+    shown = view.screen;
+    if (reveal && dirty) reveal = 0;
+    else if (changed && FERRITE_MOTION && dirty) {
+        reveal = 1;
+        sequence_start = next_frame = now;
+    }
+    if (reveal) {
+        if (frame_due(now)) {
+            unsigned age = now-sequence_start;
+            unsigned limit = age >= 125 ? 170 : 10*(4 + 13*age/125);
+            draw_slice(&view, reveal-1, limit);
+            reveal = limit == 170 ? 0 : limit+1;
+            dirty = false;
+        }
+        return;
+    }
     if (view.screen == PLAYING && last_second != status.position_ms / 1000) dirty = true;
+    if (FERRITE_MOTION && view.screen == PLAYING && !media.cover &&
+        status.state == HAL_AUDIO_PLAYING && frame_due(now)) {
+#ifdef __arm__
+        uint32_t buffered = hal_audio_stats().buffered_ms;
+#else
+        uint32_t buffered = 100;
+#endif
+        if (!dirty && motion_step(0, 0, 1, buffered)) draw_scope();
+    }
     if (dirty) {
         last_second = status.position_ms / 1000;
         uint32_t start = hal_clock_microseconds();
@@ -463,7 +541,14 @@ void app_step(void)
 }
 
 void app_stop(void) { close_scan(&browser); app_release_audio(); }
-void app_show_splash(void) { draw_view(&view); dirty = false; }
+void app_show_splash(void)
+{
+    sequence_start = next_frame = hal_clock_milliseconds();
+    booting = FERRITE_MOTION;
+    if (booting) draw_boot(0);
+    else draw_view(&view);
+    dirty = false;
+}
 void app_show_notice(const char *title, const char *message)
 {
     hal_display_set_power(true);

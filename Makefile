@@ -8,6 +8,7 @@ REV := a2f48f041e36f9ddc79a0ab2150e5d896b38b142
 export PATH := $(CURDIR)/.venv/bin:$(HOME)/.cache/ferrite-arm/usr/bin:$(PATH)
 JOBS ?= 6
 FERRITE_DATE ?= 2026-12-19
+MOTION ?= ON
 
 .PHONY: all engine device sim clean FORCE
 all: device
@@ -45,12 +46,12 @@ build/player-host.o: build/player.bc
 
 device: engine build/player-arm.o
 	cmake -G Ninja -S . -B build/device -DCMAKE_TOOLCHAIN_FILE=$(abspath $(ENGINE)/cmake/arm-none-eabi.cmake) \
-	    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE=-O2 -DFERRITE_DATE="$(FERRITE_DATE)"
+	    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE=-O2 -DFERRITE_DATE="$(FERRITE_DATE)" -DFERRITE_MOTION=$(MOTION)
 	cmake --build build/device --target ferrite_image -j$(JOBS)
 	sha256sum build/device/HIFIEC90.IMG
 
 sim: engine build/player-host.o
-	cmake -G Ninja -S . -B build/sim -DCMAKE_BUILD_TYPE=Debug
+	cmake -G Ninja -S . -B build/sim -DCMAKE_BUILD_TYPE=Debug -DFERRITE_MOTION=$(MOTION)
 	cmake --build build/sim --target echo_sim -j$(JOBS)
 
 clean:
