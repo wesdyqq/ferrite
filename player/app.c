@@ -633,6 +633,18 @@ unsigned key_context(void)
     return 0;
 }
 
+// A link can complete and reorder the list during the hold. Never forget
+// a device that moved under the cursor after the initial press.
+static uint8_t pressed_address[HAL_BLUETOOTH_ADDRESS_SIZE];
+static bool pressed_saved;
+
+void play_pressed(void)
+{
+    unsigned i=view.selected-2;
+    pressed_saved=!dark && view.screen==BLUETOOTH && i<prefs.bt_count;
+    if (pressed_saved) memcpy(pressed_address,prefs.paired[i].address,sizeof pressed_address);
+}
+
 void act(enum Command cmd)
 {
     if (halting || usb_notice) return;
@@ -671,6 +683,13 @@ void act(enum Command cmd)
     }
     case OPEN: open_row(); break;
     case MODE:
+        if (!dark && view.screen==BLUETOOTH && view.selected>=2) {
+            unsigned i=view.selected-2;
+            if (pressed_saved && i<prefs.bt_count &&
+                !memcmp(pressed_address,prefs.paired[i].address,sizeof pressed_address))
+                say(i18n_text(bt_forget(view.selected) ? UI_BT_FORGOTTEN : UI_BAD_SAVE));
+            break;
+        }
         prefs.mode = cursor(prefs.mode,MODE_COUNT,1);
         change();
         say(i18n_text(UI_NORMAL+prefs.mode));

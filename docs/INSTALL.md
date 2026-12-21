@@ -6,12 +6,12 @@
 
 1. Back up your files, charge the player, and have a working USB data cable ready.
 2. Obtain the official **8 GB** stock firmware separately. Read [Recovery](#recovery) first. If you cannot recover the player, postpone the update.
-3. Use `HIFIEC90.IMG` from the 0.5.0 test package. Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
+3. Download `HIFIEC90.IMG` from [v0.5.0](https://github.com/wesdyqq/ferrite/releases/tag/v0.5.0). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
 
 Expected SHA-256 for the 5,242,884-byte image:
 
 ```text
-2853bedd3494afe8676a284f948c0dbd4f6edddd24a030b3990cc853a2a4fc2e
+4321acbc237611883a8642e7236ed52a65f16039bcda8a43495820d58e35a272
 ```
 
 ## Updating from Ferrite 0.4.0
@@ -30,11 +30,12 @@ On battery, hold Power until the waves appear (at least one second after firmwar
 
 ## Checking the new connections
 
-The USB DAC and Bluetooth paths in this candidate still need a physical test. `ports.png` shows the simulator, including sample DAC readings.
+USB DAC and Bluetooth audio still need a physical test. `ports.png` shows the simulator, including sample DAC readings.
 
 1. Connect the player during playback. Choose **Charge only** with − / + and Play. Check that the track continues and no drives appear. Reconnect and try **File transfer**. Eject every drive on the host.
 2. With wired headphones, choose **USB DAC** and select the player as your sound output. Check both 44.1 and 48 kHz at low volume. Hold Back to exit; reconnect and check that DAC volume was remembered.
 3. Unplug wired headphones. Open **Settings → Bluetooth**, switch it on and select **Find headphones** with the headphones in pairing mode. Press Play on the device, check playback, then turn the headphones off to test automatic pause. Check reconnection after a normal shutdown. Pause before switching to a cable.
+4. To forget a saved device, highlight it and hold Play. This also disconnects it if active. Find it again with **Find headphones** to reconnect.
 
 ## Recovery
 

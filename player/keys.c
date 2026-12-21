@@ -57,6 +57,7 @@ static void transition(HalKeyTransition t)
             return;
         }
         *p = (Press){.down=true, .start=t.time_ms, .context=key_context(), .second=second};
+        if (k==KEY_PLAY) play_pressed();
     } else if (p->down) {
         p->down = false;
         if (p->fired) return;

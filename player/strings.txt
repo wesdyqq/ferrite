@@ -20,7 +20,7 @@ UI_JAZZ|10|Джаз|Jazz|Jazz|ジャズ|Jazz
 UI_CLASSIC|10|Классика|Classical|Klassik|クラシック|Clásica
 UI_NORMAL|13|Обычный|Normal|Normal|通常再生|Normal
 UI_REPEAT_ALL|13|Повтор всех|Repeat all|Alle wdh.|全曲リピート|Repetir todo
-UI_SHUFFLE|13|Вразброс|Shuffle|Zufällig|シャッフル|Aleatorio
+UI_SHUFFLE|13|Перемешать|Shuffle|Zufällig|シャッフル|Aleatorio
 UI_REPEAT_ONE|13|Повтор одного|Repeat one|Titel wdh.|1曲リピート|Repetir una
 UI_15S|27|15 секунд|15 seconds|15 Sekunden|15秒|15 segundos
 UI_30S|27|30 секунд|30 seconds|30 Sekunden|30秒|30 segundos
@@ -72,7 +72,9 @@ UI_BT_EMPTY|37|Новых устройств нет|No new devices|Keine neuen G
 UI_BT_LINK|37|Play подключить|Play to connect|Play verbinden|Play 接続|Play conectar
 UI_BT_LINKING|37|Подключение…|Connecting…|Verbinden…|接続中…|Conectando…
 UI_BT_CONNECTED|37|Наушники подключены|Headphones connected|Kopfhörer verbunden|接続済み|Auriculares conectados
-UI_BT_DROP|37|Подключено    Play отключить|Connected    Play to disconnect|Verbunden    Play trennen|接続済み    Play 切断|Conectado    Play desconectar
+UI_BT_DROP|37|Play отключить   Долго — забыть|Play disconnect   Hold to forget|Play trennen   Halten: vergessen|Play 切断   長押しで登録を削除|Play desconectar   Mantén: olvidar
+UI_BT_SAVED|37|Play подключить   Долго — забыть|Play connect   Hold to forget|Play verbinden   Halten: vergessen|Play 接続   長押しで登録を削除|Play conectar   Mantén: olvidar
+UI_BT_FORGOTTEN|37|Устройство забыто|Device forgotten|Gerät vergessen|登録を削除しました|Dispositivo olvidado
 UI_BT_FAILED|37|Не удалось подключиться|Connection failed|Verbindung fehlgeschlagen|接続に失敗しました|Error de conexión
 UI_BT_SILENT|37|Модуль не отвечает|Module not responding|Modul antwortet nicht|応答がありません|El módulo no responde
 UI_USB_FILES|27|Перенос файлов|File transfer|Dateiübertragung|ファイル転送|Transferir archivos

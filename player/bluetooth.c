@@ -103,12 +103,46 @@ const char *bt_hint(unsigned i)
     else if (connecting || confirming || previous==HAL_BLUETOOTH_CONNECTING) id=UI_BT_LINKING;
     else if (failed) id=UI_BT_FAILED;
     else if (bt_linked(i)) id=UI_BT_DROP;
+    else if (i>=2 && i<2u+prefs.bt_count) id=UI_BT_SAVED;
     else if (i>=2) id=UI_BT_LINK;
     else if (searching || previous==HAL_BLUETOOTH_SCANNING) id=UI_BT_SCANNING;
     else if (previous==HAL_BLUETOOTH_CONNECTED) id=UI_BT_CONNECTED;
     else if (previous==HAL_BLUETOOTH_STARTING) id=UI_BT_START;
     else if (scanned && !found) id=UI_BT_EMPTY;
     return i18n_text(id);
+}
+
+static void restart(void)
+{
+    stop();
+    restarting=true;
+    restart_at=hal_clock_milliseconds();
+}
+
+bool bt_forget(unsigned i)
+{
+    if (i<2 || i>=2u+prefs.bt_count) return false;
+    const HalBluetoothStatus *s=hal_bluetooth_status();
+    HalBluetoothDevice *slot=prefs.paired+(i-2);
+    HalBluetoothDevice removed=*slot;
+    bool pending=connecting || confirming || s->state==HAL_BLUETOOTH_CONNECTING;
+    bool disconnect=bt_linked(i) || (pending && same(slot,&target));
+    unsigned bytes=(prefs.bt_count-(i-2)-1)*sizeof *slot;
+    memmove(slot,slot+1,bytes);
+    memset(&prefs.paired[--prefs.bt_count],0,sizeof *slot);
+    hal_audio_service();
+    bool ok=state_save();
+    hal_audio_service();
+    if (!ok) {
+        memmove(slot+1,slot,bytes);
+        *slot=removed;
+        ++prefs.bt_count;
+        return false;
+    }
+    if (disconnect) restart();
+    failed=false;
+    refresh=true;
+    return true;
 }
 
 void bt_select(unsigned i)
@@ -133,9 +167,7 @@ void bt_select(unsigned i)
     // Restart asynchronously, never wait inside the audio service loop.
     if (previous==HAL_BLUETOOTH_CONNECTED || previous==HAL_BLUETOOTH_CONNECTING ||
         previous==HAL_BLUETOOTH_NO_REPLY || confirming || (i==1 && !fresh)) {
-        stop();
-        restarting=true;
-        restart_at=hal_clock_milliseconds();
+        restart();
     }
     if (disconnect) return;
     connecting=i>=2;

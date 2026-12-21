@@ -6,9 +6,8 @@
 <h1 align="center">Ferrite</h1>
 <p align="center">
   Folder-first music firmware for the <strong>SNOWSKY Echo Mini · 8 GB</strong><br>
-  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.4.0"><strong>Download 0.4.0</strong></a> ·
-  <a href="https://github.com/wesdyqq/ferrite/blob/v0.4.0/docs/INSTALL.md">Install 0.4.0</a> ·
-  <a href="docs/INSTALL.md">Test 0.5.0</a> ·
+  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.5.0"><strong>Download 0.5.0</strong></a> ·
+  <a href="docs/INSTALL.md">Installation &amp; recovery</a> ·
   <a href="#controls">Controls</a> ·
   <a href="docs/BUILD.md">Build from source</a> ·
   <a href="docs/INSTALL.ru.md">По-русски</a>
@@ -17,13 +16,13 @@
 Open a folder, choose a track and press Play. Ferrite reads the internal drive or microSD directly, in filesystem order. There’s no library scan to wait for. On the next boot, your last track opens paused at the saved position.
 
 > [!IMPORTANT]
-> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. The download above is 0.4.0. This source tree builds the 0.5.0 test candidate; its USB DAC and Bluetooth paths still need physical testing.
+> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.5.0 has been tested in SDL and EchoEmu. USB DAC and Bluetooth audio still need physical testing.
 
 ## Now playing
 
 <p align="center">
-  <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.4.0/board-wave.mp4"><img src="docs/media/board-wave.gif" width="640" alt="A single white curve reacts to bass, midrange and treble"></a><br>
-  <sub>EchoEmu · ARM display capture · <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.4.0/board-wave.mp4">Watch with I²S audio</a></sub>
+  <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.5.0/board-wave.mp4"><img src="docs/media/board-wave.gif" width="640" alt="A single white curve reacts to bass, midrange and treble"></a><br>
+  <sub>EchoEmu · ARM display capture · <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.5.0/board-wave.mp4">Watch with I²S audio</a></sub>
 </p>
 
 Choose **Album cover** for embedded artwork or a local `cover.jpg` / `cover.png`. Playback starts first. Skip a track and Ferrite cancels the previous image job. In **Visualizer** mode, eight frequency bands bend a single line from bass on the left to treble on the right. Pause freezes it; silence brings it back to center.
@@ -40,7 +39,9 @@ Choose **Album cover** for embedded artwork or a local `cover.jpg` / `cover.png`
 
 **USB:** when a host is detected, select **File transfer**, **USB DAC** or **Charge only** with − / + and confirm with Play. Back or a 30-second timeout selects charging. A charger without a data host needs no selection. In DAC mode, select the player as your sound output (44.1/48 kHz, 16/24-bit). Use − / + for the separate DAC volume, Play for pause/resume, Menu for next, Back for previous, and hold Back to exit.
 
-**Settings → Bluetooth:** unplug wired headphones, turn Bluetooth on and put your headphones in pairing mode. Select **Find headphones**, then the device with Play. `+` marks a new device, `-` a remembered one, and `*` the current connection. Play on `*` disconnects. Ferrite remembers the four most recent devices and tries the last one on startup if enabled. Losing the active link pauses playback. To switch to a cable, pause before plugging it in.
+**Settings → Bluetooth:** unplug wired headphones, turn Bluetooth on and put your headphones in pairing mode. Select **Find headphones**, then the device with Play. `+` marks a new device, `-` a remembered one, and `*` the current connection.
+
+Tap Play on `*` to disconnect. **Hold Play on `-` or `*` to forget that device.** Ferrite disconnects it if needed and removes it from the list of up to four saved devices. When Bluetooth is enabled, the player tries the most recent saved device on startup. Losing the active link pauses playback. To switch to a cable, pause before plugging it in.
 
 The [Echo Mini specification](https://fiio.com/echomini_parameters) lists SBC transmission. Receiving music or files from a phone via Bluetooth is unsupported. See [the hardware notes](docs/ARCHITECTURE.md#connections).
 
@@ -54,7 +55,7 @@ On battery, hold **Power** until the startup waves appear. The first boot is in 
 | **Double − / +** | Move two rows | Previous / next track |
 | **Hold − / +** | Accelerate through the list | Seek in 10-second steps |
 | **Play** | Open or select | Pause / resume |
-| **Hold Play** | Cycle playback mode | Cycle playback mode |
+| **Hold Play** | Forget a saved Bluetooth device; elsewhere cycle playback mode | Cycle playback mode |
 | **Menu** | Settings from the main menu; otherwise main menu | Main menu |
 | **Hold Menu** | In Files or Favorites, toggle the highlighted track | Toggle favorite |
 | **Back** | Up one level; from the main menu, return to the track | Previous screen |
@@ -81,7 +82,7 @@ The first volume tap leaves the level unchanged. The panel closes after three se
 | [`tools/`](tools) | MIR-to-LLVM translation, language packs and font generation |
 | [`CMakeLists.txt`](CMakeLists.txt) | Integration with the pinned EchoPod engine and image packer |
 
-The ARM build draws in strips instead of keeping a full framebuffer. It skips visualizer updates when less than 35 ms of PCM remains. See the [build guide](docs/BUILD.md), [architecture notes](docs/ARCHITECTURE.md) and [0.4.0 emulator report](https://github.com/wesdyqq/ferrite/releases/download/v0.4.0/board-report.txt).
+The ARM build draws in strips instead of keeping a full framebuffer. It skips visualizer updates when less than 35 ms of PCM remains. See the [build guide](docs/BUILD.md), [architecture notes](docs/ARCHITECTURE.md) and [0.5.0 emulator report](https://github.com/wesdyqq/ferrite/releases/download/v0.5.0/board-report.txt).
 
 ## Credits & license
 

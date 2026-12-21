@@ -30,14 +30,14 @@ The [radio controller](../player/bluetooth.c) snapshots up to six scan results b
 
 | FRT050 | Bytes |
 |---|---:|
-| AP code | 146,904 / 157,292 |
-| AP `.data` + `.bss` | 190,492 |
+| AP code | 147,508 / 157,292 |
+| AP `.data` + `.bss` | 190,500 |
 | AP `.noinit` | 79,960 |
-| Remaining `DATA_RAM` | 24,456 |
+| Remaining `DATA_RAM` | 24,448 |
 | Playback `HIGH_RAM` | 66,652 / 72,192 |
 | USB overlay with `.bss` | 63,348 / 72,192 |
 | Resident tables | 13,140 / 18,432 |
-| Largest active language pack | 9,836 / 12,288 |
+| Largest active language pack | 9,992 / 12,288 |
 | Update container | 5,242,884 |
 
 The linker aligns `.noinit` to eight bytes after `.bss`. Fetch reports AP data headroom, not total SRAM. Playback and USB reuse the same `HIGH_RAM` window. The 40-row LCD buffer lives there during playback; USB messages use a separate 10-row buffer in `DATA_RAM`. The three terminal fonts are bit-packed. The largest lives in the CRC-checked resident tables, with a smaller built-in font as fallback. The PCM ring remains 112,000 bytes. See also the [display design notes in Russian](DESIGN.md).
