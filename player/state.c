@@ -59,7 +59,6 @@ typedef struct Stars {
 _Static_assert(sizeof(State)==512 && sizeof(Stars)==8192, "journal alignment");
 static State state;
 static Stars stars;
-static bool stars_dirty;
 static uint16_t offsets[FAVORITE_LIMIT];
 #ifdef __arm__
 extern bool ferrite_store(const char *, const void *, uint32_t);
@@ -143,11 +142,14 @@ void state_load(void)
     load(&state, sizeof state, 0);
     load(&stars, sizeof stars, 2);
     reindex();
-    stars_dirty = false;
     prefs = state.header.magic ? state.data : (Preferences){.brightness=6, .level=10, .preset=FLAT};
     if (prefs.language>=UI_LANGS) prefs.language=UI_RU;
     if (prefs.timer>=TIMERS) prefs.timer=0;
     if (!prefs.art) prefs.art=1;
+    if (prefs.bt_on>1 || prefs.bt_count>BT_SAVED) prefs.bt_on=prefs.bt_count=0;
+    for (unsigned i=0;i<prefs.bt_count;++i)
+        prefs.paired[i].name[HAL_BLUETOOTH_NAME_CAPACITY-1]=0;
+    if (prefs.dac_level_plus_one>51) prefs.dac_level_plus_one=0;
     state.data = prefs;
 }
 
@@ -164,7 +166,6 @@ static bool save(void *data, unsigned size, unsigned base)
 
 bool state_save(void)
 {
-    if (stars_dirty && save(&stars,sizeof stars,2)) stars_dirty = false;
     if (memcmp(&state.data, &prefs, sizeof prefs)) {
         state.data = prefs;
         if (!save(&state,sizeof state,0)) {
@@ -172,7 +173,7 @@ bool state_save(void)
             return false;
         }
     }
-    return !stars_dirty;
+    return true;
 }
 
 unsigned favorite_count(void) { return stars.count; }
@@ -184,23 +185,42 @@ int favorite_find(const char *path)
     return -1;
 }
 
-bool favorite_toggle(const char *path)
+StringId favorite_toggle(const char *path)
 {
+    if (!valid_path(path,PATH_BYTES)) return UI_CHOOSE;
     int pos = favorite_find(path);
     unsigned len = strlen(path)+1;
+    // The caller supplies a stable copy, even when removing a row from stars.
+    unsigned at = pos>=0 ? offsets[pos] : stars.used;
     if (pos >= 0) {
-        unsigned at = offsets[pos];
         stars.used -= len;
         memmove(stars.paths+at, stars.paths+at+len, stars.used-at);
         memset(stars.paths+stars.used, 0, len);
         --stars.count;
     } else {
-        if (stars.count == FAVORITE_LIMIT || stars.used+len > sizeof stars.paths) return false;
+        if (stars.count == FAVORITE_LIMIT || stars.used+len > sizeof stars.paths) return UI_FULL;
         memcpy(stars.paths+stars.used,path,len);
         stars.used += len;
         ++stars.count;
     }
+    // Publish only after writing the alternate copy. Roll back in place
+    // instead of keeping a second 8 KiB table in SRAM.
+    hal_audio_service();
+    bool ok = save(&stars,sizeof stars,2);
+    hal_audio_service();
+    if (!ok) {
+        if (pos>=0) {
+            memmove(stars.paths+at+len,stars.paths+at,stars.used-at);
+            memcpy(stars.paths+at,path,len);
+            stars.used+=len;
+            ++stars.count;
+        } else {
+            stars.used-=len;
+            memset(stars.paths+at,0,len);
+            --stars.count;
+        }
+        return UI_STAR_FAILED;
+    }
     reindex();
-    stars_dirty = true;
-    return true;
+    return pos>=0 ? UI_REMOVED : UI_ADDED;
 }

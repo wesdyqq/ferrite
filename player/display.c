@@ -1,5 +1,6 @@
 #include "player.h"
 #include "core/utf8.h"
+#include "core/resident.h"
 #include "fonts/fonts.h"
 #include "gfx/frame_diff.h"
 #include "gfx/text.h"
@@ -16,7 +17,13 @@ enum {
 // Share one transfer buffer between 40-row batches, marquees and the
 // complete waveform. Retain one subpixel height per column on pause.
 enum { BATCH_ROWS = 40, WAVE_TOP = 25, WAVE_H = 38 };
-static Color stage[320 * BATCH_ROWS];
+// HIGH_RAM is shared with the USB overlay. While it owns that window the
+// board calls only draw_message(), which has an independent strip below.
+static Color stage[320 * BATCH_ROWS]
+#ifdef __arm__
+    __attribute__((section(".high_ram.lcd")))
+#endif
+    ;
 _Static_assert(WAVE_WIDTH == 320 && BATCH_ROWS >= WAVE_H && BATCH_ROWS >= 30, "LCD scratch");
 static Color *pixels;
 static FrameDiff diff;
@@ -54,9 +61,11 @@ static int scroll_x;
 static bool scrolling;
 static void text(Canvas *c, int x, int y, int end, int w, Color color, const char *s)
 {
+    // board_resident_load zeroes the table if the eMMC read fails.
+    if (w==12 && !*(const volatile uint8_t *)&mono12[sizeof mono12-1]) w=10;
     int h = w*2, top = c->bounds.y;
     if (top >= y+h || top+STRIP <= y) return;
-    const uint16_t *font = w == 8 ? mono8 : w == 10 ? mono10 : mono12;
+    const uint8_t *font = w == 8 ? mono8 : w == 10 ? mono10 : mono12;
     int left = x;
     x -= scroll_x;
     while (*s && x < end) {
@@ -85,7 +94,13 @@ static void text(Canvas *c, int x, int y, int end, int w, Color color, const cha
         int inset=jp ? (h-16)/2 : 0;
         for (int yy = y > top ? y : top; yy < y+h && yy < top+STRIP; ++yy) {
             if (jp && (yy<y+inset || yy>=y+inset+16)) continue;
-            unsigned bits = jp ? jp[yy-y-inset] : font[index*h+yy-y];
+            unsigned bits;
+            if (jp) bits=jp[yy-y-inset];
+            else {
+                unsigned bit=(index*h+yy-y)*w;
+                const uint8_t *p=font+(bit>>3);
+                bits=((p[0] | p[1]<<8) >> (bit&7)) & ((1u<<w)-1);
+            }
             Color *p = pixels+(yy-top)*320;
             while (bits) {
                 int px = x+__builtin_ctz(bits);
@@ -276,7 +291,7 @@ static void position_list(const View *v,uint32_t now)
     bool entries=v->screen==FILES || v->screen==FAVORITES;
     int height=v->screen==SOURCES ? 27 : 22;
     int delta=(int)v->first-(int)slide.first;
-    int target=(int)(v->selected-(v->screen==SETTINGS ? v->first : 0))*height;
+    int target=(int)(v->selected-(entries ? 0 : v->first))*height;
     bool reset=!slide.valid || slide.screen!=v->screen || slide.listing!=v->listing || !FERRITE_MOTION ||
                delta < -EDGE || delta > EDGE;
     if (entries && (reset || delta || slide.count!=v->count)) {
@@ -331,7 +346,7 @@ static void list_rows(Canvas *c,const View *v)
              v->screen==FAVORITES ? UI_NO_FAVORITES : UI_NO_MUSIC));
     else if (top<150) {
         for (int j=entries ? -EDGE : 0; j<(entries ? ROWS+EDGE : (int)v->count); ++j) {
-            int y=first+(j-(v->screen==SETTINGS ? (int)v->first : 0))*height+slide.shift;
+            int y=first+(j-(entries ? 0 : (int)v->first))*height+slide.shift;
             if (y>=top+STRIP || y+height<=top || y>=143 || y+height<=first) continue;
             int ty=y+height/2-10;
             if (entries || root) {
@@ -343,6 +358,16 @@ static void list_rows(Canvas *c,const View *v)
                     marquee(c,40,ty,290,10,WHITE,BLACK,row->name);
                 else text(c,40,ty,290,10,WHITE,row->name);
                 if (row->folder) text(c,295,ty,306,10,WHITE,">");
+            } else if (v->screen==BLUETOOTH) {
+                const char *name=bt_row(j);
+                if (j>=2) text(c,16,ty,36,10,WHITE,bt_linked(j) ? "*" :
+                               j<2+prefs.bt_count ? "-" : "+");
+                int left=j<2 ? 16 : 40;
+                if (!slide.moving && j==(int)v->selected)
+                    marquee(c,left,ty,304,10,WHITE,BLACK,name);
+                else text(c,left,ty,304,10,WHITE,name);
+            } else if (v->screen==USB_PICKER) {
+                text(c,16,ty,304,10,WHITE,i18n_text(UI_USB_FILES+j));
             } else if (choice) {
                 text(c,16,ty,304,10,WHITE,i18n_text((v->screen==ART_MODE ? UI_COVER : UI_15S)+j));
             } else {
@@ -365,7 +390,8 @@ static void list_rows(Canvas *c,const View *v)
     }
     box(c,10,146,300,1,LINE);
     text(c,10,150,312,8,v->notice ? AMBER : WHITE,
-         v->notice ? v->notice : i18n_text(choice ? UI_CHANGE_HINT : picker ? UI_PICK :
+         v->notice ? v->notice : v->screen==BLUETOOTH ? bt_hint(v->selected) :
+         i18n_text(v->screen==USB_PICKER ? UI_USB_HINT : choice ? UI_CHANGE_HINT : picker ? UI_PICK :
                                             root && v->track ? UI_NAV_TRACK : UI_NAV));
 }
 
@@ -575,7 +601,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.4.0"); break;
+        case 0: append(p,"Ferrite 0.5.0"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -603,7 +629,7 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT040");
+            append(p,"  FRT050");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }
@@ -700,7 +726,7 @@ void draw_view(const View *v)
 {
     bool track = v->screen == PLAYING;
     bool list=!v->volume_menu && !track && (v->screen<=SETTINGS || v->screen==LANGUAGE_MENU ||
-                                           v->screen==ART_MODE || v->screen==DISPLAY_TIMER);
+                     v->screen==ART_MODE || v->screen==DISPLAY_TIMER || v->screen==BLUETOOTH);
     if (list && !v->scanning && v->count) position_list(v,hal_clock_milliseconds());
     else slide.valid=slide.moving=false;
     wave_rate=v->sound.format.sample_rate;
@@ -731,16 +757,61 @@ void draw_view(const View *v)
     hal_display_present();
 }
 
+void draw_usb(unsigned selected)
+{
+    View prompt={.screen=USB_PICKER,.folder="USB",.selected=selected,.count=3};
+    clear_scroll();
+    slide.valid=false;
+    position_list(&prompt,hal_clock_milliseconds());
+    pixels=stage;
+    invalidate_panel();
+    for (int y=0;y<170;y+=STRIP) {
+        Canvas c=canvas_make(pixels,(Rect){0,y,320,STRIP});
+        canvas_clear(&c,BLACK);
+        list_rows(&c,&prompt);
+        hal_audio_service();
+        flush(&c);
+    }
+    hal_display_present();
+    clear_scroll();
+}
+
 void draw_message(const char *title, const char *message)
 {
-    pixels=stage;
+    // The UAC overlay separates the format, counters and battery with middle dots.
+    bool dac=!strcmp(title,"USB DAC");
+    char status[192];
+    const char *line[3]={status,"",""};
+    if (dac) {
+        unsigned n=0,i=0;
+        while (*message && i<sizeof status-1) {
+            if (n<2 && message[0]==' ' && (uint8_t)message[1]==0xc2 &&
+                (uint8_t)message[2]==0xb7 && message[3]==' ') {
+                status[i++]=0;
+                line[++n]=status+i;
+                message+=4;
+            } else status[i++]=*message++;
+        }
+        status[i]=0;
+    }
+    static Color notice[320 * STRIP];
+    pixels=notice;
     invalidate_panel();
     for (int y = 0; y < 170; y += STRIP) {
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
         canvas_clear(&c, BLACK);
-        text(&c, 10, 51, 310, 12, WHITE, title);
-        box(&c, 10, 82, 300, 1, LINE);
-        text(&c, 10, 92, 310, 8, WHITE, message);
+        if (dac) {
+            text(&c,10,2,310,12,WHITE,title);
+            box(&c,10,29,300,1,LINE);
+            for (int i=0;i<3;++i) text(&c,10,43+32*i,310,i ? 8 : 10,WHITE,line[i]);
+            box(&c,10,146,300,1,LINE);
+            text(&c,10,150,310,8,WHITE,i18n_text(UI_DAC_EXIT));
+        } else {
+            text(&c, 10, 51, 310, 12, WHITE, title);
+            box(&c, 10, 82, 300, 1, LINE);
+            text(&c, 10, 92, 310, 8, WHITE, message);
+        }
+        if (dac) hal_audio_service();
         flush(&c);
     }
     hal_display_present();

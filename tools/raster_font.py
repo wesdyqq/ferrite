@@ -14,14 +14,17 @@ with Path("player/mono.inc").open("w") as out:
     for i, (w, h, size, weight) in enumerate(((8, 16, 13, "Medium"), (10, 20, 16, "Bold"),
                                              (12, 24, 20, "Bold")), 1):
         face = ImageFont.truetype(f"/usr/share/fonts/TTF/JetBrainsMonoNerdFontMono-{weight}.ttf", size)
-        print(f"static const uint16_t mono{w}[] = {{", file=out)
+        section = " ECHO_RESIDENT" if w==12 else ""
+        print(f"static const uint8_t mono{w}[]{section} = {{", file=out)
         for ch in chars:
             tile = Image.new("L", (w, h))
             draw = ImageDraw.Draw(tile)
             draw.text((0, h - h//5 - 1), chr(ch), font=face, anchor="ls", fill=255)
             rows = [sum(1 << x for x in range(w) if tile.getpixel((x, y)) >= 96) for y in range(h)]
-            print("    " + ",".join(map(str, rows)) + ",", file=out)
-        print("};", file=out)
+            # Each glyph is byte-aligned. Even the widest row spans at most two bytes.
+            packed = sum(row << (w*y) for y, row in enumerate(rows)).to_bytes(w*h//8, "little")
+            print("    " + ",".join(map(str, packed)) + ",", file=out)
+        print("    1 // guard byte and resident-table marker\n};", file=out)
         out.flush()
         t = monotonic() - start
         print(f"{i}/3 {100*i/3:.0f}%, {t:.2f}s, ETA {t*(3-i)/i:.2f}s", flush=True)

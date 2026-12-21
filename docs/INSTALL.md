@@ -1,4 +1,4 @@
-# Installing Ferrite 0.4.0 · FRT040
+# Installing Ferrite 0.5.0 · FRT050
 
 **SNOWSKY Echo Mini 8 GB only.** Do not rename the image or use it on the 512 MB model. This is experimental community firmware. A failed flash can require Mask ROM recovery and erase your data.
 
@@ -6,27 +6,35 @@
 
 1. Back up your files, charge the player, and have a working USB data cable ready.
 2. Obtain the official **8 GB** stock firmware separately. Read [Recovery](#recovery) first. If you cannot recover the player, postpone the update.
-3. Download `HIFIEC90.IMG` from [v0.4.0](https://github.com/wesdyqq/ferrite/releases/tag/v0.4.0). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
+3. Use `HIFIEC90.IMG` from the 0.5.0 test package. Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
 
 Expected SHA-256 for the 5,242,884-byte image:
 
 ```text
-99d612722a974292f1ce0657d8d0d744b61b8aa017b45c5a002b54a7d3487312
+2853bedd3494afe8676a284f948c0dbd4f6edddd24a030b3990cc853a2a4fc2e
 ```
 
-## Updating from Ferrite 0.3.3
+## Updating from Ferrite 0.4.0
 
-Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.3.3) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
+Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.4.0) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
 
-When coming from 0.3.3, the old updater still controls the final screen. If you land in the menu after unplugging, hold Power again for two seconds to shut down. For subsequent updates from 0.4.0, unplug after success, hold Power for two seconds and release.
+After success, unplug, hold Power for two seconds and release.
 
-On battery, hold Power until the waves appear (at least one second after firmware startup). Check **Настройки → Ferrite Fetch** for `0.4.0` and `FRT040`. To change language, select **Настройки → Язык / Language**, choose English and press Play. To roll back, follow the same USB procedure with the verified 0.3.3 image.
+On battery, hold Power until the waves appear (at least one second after firmware startup). Check **Настройки → Ferrite Fetch** for `0.5.0` and `FRT050`. To change language, select **Настройки → Язык / Language**, choose English and press Play. To roll back, choose **Перенос файлов / File transfer** at the USB prompt and repeat with the verified 0.4.0 image.
 
 ## Installing from stock FiiO
 
 1. Connect the running player to your computer. Move any existing update images off the internal `ECHO MINI` drive. Copy only `HIFIEC90.IMG` to the root of that drive, not to the microSD card. Verify its hash.
 2. Safely eject all player drives, unplug USB, remove the microSD card and restart. Wait for `Updating` to finish without touching Reset or interrupting power.
 3. Open internal storage with Play. Select a short test track using − / +, then press Play. Check the volume before putting on headphones.
+
+## Checking the new connections
+
+The USB DAC and Bluetooth paths in this candidate still need a physical test. `ports.png` shows the simulator, including sample DAC readings.
+
+1. Connect the player during playback. Choose **Charge only** with − / + and Play. Check that the track continues and no drives appear. Reconnect and try **File transfer**. Eject every drive on the host.
+2. With wired headphones, choose **USB DAC** and select the player as your sound output. Check both 44.1 and 48 kHz at low volume. Hold Back to exit; reconnect and check that DAC volume was remembered.
+3. Unplug wired headphones. Open **Settings → Bluetooth**, switch it on and select **Find headphones** with the headphones in pairing mode. Press Play on the device, check playback, then turn the headphones off to test automatic pause. Check reconnection after a normal shutdown. Pause before switching to a cable.
 
 ## Recovery
 

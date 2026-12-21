@@ -3,10 +3,11 @@
 #include "app/app.h"
 #include "core/i18n.h"
 #include "hal/audio.h"
+#include "hal/bluetooth.h"
 #include "hal/power.h"
 
 enum { ROWS = 5, PATH_BYTES = 256 };
-enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING, LANGUAGE_MENU, DISPLAY_TIMER };
+enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING, LANGUAGE_MENU, DISPLAY_TIMER, BLUETOOTH, USB_PICKER };
 enum { TIMERS=5 };
 enum { UI_RU, UI_EN, UI_DE, UI_JA, UI_ES, UI_LANGS };
 extern const char *const language_names[UI_LANGS];
@@ -17,7 +18,7 @@ enum Command {
     NONE, BLANK, SHUTDOWN, BACK, MAIN_MENU, OPEN, PAUSE, VOLUME_MENU,
     LOUDER, QUIETER, NEXT, PREVIOUS, REWIND, FORWARD, UP, DOWN, MODE, STAR, CLOSE_VOLUME
 };
-enum { BANDS = 5, MODE_COUNT = 4, FAVORITE_LIMIT = 128 };
+enum { BANDS = 5, MODE_COUNT = 4, FAVORITE_LIMIT = 128, BT_SAVED = 4 };
 enum Preset { CUSTOM, FLAT, POP, BASS, JAZZ, CLASSICAL, PRESET_COUNT };
 enum EqFocus { EQ_PRESET, EQ_BAND, EQ_GAIN };
 typedef struct Preferences {
@@ -30,6 +31,10 @@ typedef struct Preferences {
     _Alignas(4) uint8_t preset;
     uint8_t language; // 0.3.x reserved byte, zero selects Russian
     uint8_t timer;    // 0.3.x reserved byte, zero selects 30 seconds
+    // Extension in the zero-filled tail of the same 512-byte A/B record.
+    _Alignas(4) uint8_t bt_on;
+    uint8_t bt_count, dac_level_plus_one;
+    HalBluetoothDevice paired[BT_SAVED];
 } Preferences;
 extern Preferences prefs;
 extern const uint16_t frequencies[BANDS];
@@ -40,7 +45,7 @@ void apply_eq(void);
 int favorite_find(const char *path);
 unsigned favorite_count(void);
 const char *favorite(unsigned i);
-bool favorite_toggle(const char *path);
+StringId favorite_toggle(const char *path);
 void keys_reset(void);
 void keys_step(uint32_t now);
 unsigned key_context(void);
@@ -109,3 +114,18 @@ void draw_halt(uint32_t age);
 void reset_scope(void);
 void invalidate_panel(void);
 void draw_message(const char *title, const char *message);
+void draw_usb(unsigned selected);
+bool usb_choosing(void);
+void bt_start(void);
+void bt_suspend(void);
+void bt_wake(void);
+void bt_leave(void);
+void bt_select(unsigned index);
+bool bt_step(uint32_t now);
+void bt_route(HalAudioStatus *sound,HalAudioJack jack,uint32_t now);
+void bt_cancel_hold(void);
+unsigned bt_count(void);
+const char *bt_row(unsigned index);
+const char *bt_hint(unsigned index);
+bool bt_linked(unsigned index);
+void settings_changed(void);

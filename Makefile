@@ -7,7 +7,7 @@ ENGINE := .deps/echopod
 REV := a2f48f041e36f9ddc79a0ab2150e5d896b38b142
 export PATH := $(CURDIR)/.venv/bin:$(HOME)/.cache/ferrite-arm/usr/bin:$(PATH)
 JOBS ?= 6
-FERRITE_DATE ?= 2026-12-20
+FERRITE_DATE ?= 2026-12-21
 MOTION ?= ON
 
 .PHONY: all engine device sim clean FORCE

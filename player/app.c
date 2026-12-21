@@ -185,7 +185,7 @@ static void favorites(unsigned at)
     dirty = true;
 }
 
-static const enum Screen sections[] = {EQUALIZER,BRIGHTNESS,ART_MODE,LANGUAGE_MENU,DISPLAY_TIMER,FETCH,LISTENING};
+static const enum Screen sections[] = {EQUALIZER,BRIGHTNESS,ART_MODE,LANGUAGE_MENU,DISPLAY_TIMER,FETCH,LISTENING,BLUETOOTH};
 static void settings(enum Screen screen)
 {
     view.screen = screen;
@@ -210,6 +210,9 @@ static void settings(enum Screen screen)
         view.selected = prefs.art-1;
         view.count = 2;
         view.folder = i18n_text(UI_ART);
+    } else if (screen == BLUETOOTH) {
+        view.folder = i18n_text(UI_BT);
+        view.count = bt_count();
     } else if (screen == FETCH) {
         view.card_mib = hal_storage_capacity_bytes() >> 20;
 #ifdef __arm__
@@ -247,6 +250,8 @@ static void change(void)
     saving = true;
     changed_at = hal_clock_milliseconds();
 }
+
+void settings_changed(void) { change(); }
 
 static void checkpoint(void)
 {
@@ -472,6 +477,10 @@ static void scan(Scan *s)
 
 static void open_row(void)
 {
+    if (view.screen == BLUETOOTH) {
+        bt_select(view.selected);
+        return;
+    }
     if (view.screen == SETTINGS) {
         settings_index = view.selected;
         settings(sections[settings_index]);
@@ -528,6 +537,7 @@ static void open_row(void)
 
 static void back(void)
 {
+    if (view.screen == BLUETOOTH) bt_leave();
     if (view.screen == FILES) remember_cursor();
     if (view.screen == PLAYING) view.screen = previous_screen;
     else if (view.screen == EQUALIZER && view.eq_focus != EQ_PRESET)
@@ -568,6 +578,8 @@ uint32_t ferrite_screen_timeout(void) { return display_ms(prefs.timer); }
 
 void app_wake(void)
 {
+    if (booting) restore();
+    bt_wake();
     if (media_interrupted && view.track) read_media(track);
     media_interrupted=false;
     booting = halting = false;
@@ -597,6 +609,7 @@ void app_release_audio(void)
     }
     account(view.sound);
     counting = false;
+    bt_suspend();
     checkpoint();
     if (view.track && view.sound.state == HAL_AUDIO_PAUSED) restored = true;
     armed = false;
@@ -650,7 +663,9 @@ void act(enum Command cmd)
     case MAIN_MENU: {
         enum Screen from = view.screen == PLAYING ? previous_screen : view.screen;
         if (from == FILES && !view.scanning && view.count) remember_cursor();
-        if (view.screen != SOURCES) sources();
+        if (view.screen == BLUETOOTH) bt_leave();
+        if (view.screen == SOURCES) settings(SETTINGS);
+        else sources();
         previous_screen = SOURCES;
         break;
     }
@@ -661,13 +676,24 @@ void act(enum Command cmd)
         say(i18n_text(UI_NORMAL+prefs.mode));
         break;
     case STAR: {
+        char path[PATH_BYTES];
+        if (!dark && view.screen == FILES) {
+            if (view.scanning || view.selected>=view.count || view.rows[view.selected].folder) {
+                say(i18n_text(UI_CHOOSE));
+                break;
+            }
+            if (!path_join(path,folder,view.rows[view.selected].name)) {
+                say(i18n_text(UI_PATH));
+                break;
+            }
+        } else if (!dark && view.screen == FAVORITES) {
+            if (!view.count) { say(i18n_text(UI_CHOOSE)); break; }
+            copy(path,favorite(fav_page+view.selected));
+        } else copy(path,track);
+        StringId result=favorite_toggle(path);
+        say(i18n_text(result));
+        if (result!=UI_ADDED && result!=UI_REMOVED) break;
         fav_remaining = 0;
-        const char *path = track;
-        if (!dark && view.screen == FAVORITES && view.count)
-            path = favorite(fav_page+view.selected);
-        if (!*path) { say(i18n_text(UI_CHOOSE)); break; }
-        bool removing = favorite_find(path) >= 0;
-        if (!favorite_toggle(path)) { say(i18n_text(UI_FULL)); break; }
         // A full page can change names while retaining the same count and offset.
         if (view.screen == FAVORITES) ++view.listing;
         int pos = favorite_find(track);
@@ -680,11 +706,11 @@ void act(enum Command cmd)
             view.screen = PLAYING;
         }
         change();
-        say(i18n_text(removing ? UI_REMOVED : UI_ADDED));
         break;
     }
     case PAUSE:
         close_scan(&queue);
+        bt_cancel_hold();
         if (restored) start_track(track,track_index,false);
         else if (view.sound.state == HAL_AUDIO_PLAYING) { hal_audio_pause(); change(); }
         else if (view.sound.state == HAL_AUDIO_PAUSED) { hal_audio_resume(); armed = true; }
@@ -753,7 +779,7 @@ void act(enum Command cmd)
                  page_action(view.selected, view.count, cmd == DOWN, page != 0, view.more)) {
         case 1:
             view.selected = cursor(view.selected, view.count, down);
-            if (view.screen==SETTINGS) {
+            if (view.screen==SETTINGS || view.screen==BLUETOOTH) {
                 if (view.selected<view.first) view.first=view.selected;
                 if (view.selected>=view.first+ROWS) view.first=view.selected+1-ROWS;
             }
@@ -781,7 +807,8 @@ static ECHO_STARTUP_CODE void init(void)
 {
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
     hal_system_set_usb_mode(HAL_USB_MODE_STORAGE);
-    hal_system_set_usb_prompt(false);
+    hal_system_set_usb_prompt(true);
+    hal_system_set_dac_volume(prefs.dac_level_plus_one ? prefs.dac_level_plus_one-1 : 10);
     hal_display_set_brightness(prefs.brightness);
     hal_audio_set_gain(HAL_AUDIO_GAIN_LOW);
     hal_audio_set_balance(12);
@@ -809,6 +836,7 @@ void app_start(void)
     boot_record(2, !startup_failed);
     if (!startup_failed) boot->start();
     app_startup_return();
+    bt_start();
     track[0] = 0;
     bool loaded = load_language(prefs.language);
     if (!loaded) prefs.language=UI_EN;
@@ -845,7 +873,7 @@ void app_step(void)
 {
     uint32_t now = hal_clock_milliseconds();
     hal_audio_service();
-    if (!halting) keys_step(now);
+    if (!halting && !usb_choosing()) keys_step(now);
     now = hal_clock_milliseconds();
     if ((booting || halting) && !usb_notice) {
         uint32_t age = now - sequence_start;
@@ -865,6 +893,13 @@ void app_step(void)
         if (!hal_power_battery().usb_power) hal_power_off();
         return;
     }
+    if (bt_step(now) && view.screen==BLUETOOTH) {
+        view.count=bt_count();
+        if (view.selected>=view.count) view.selected=view.count-1;
+        if (view.first>view.selected) view.first=view.selected;
+        if (view.first+ROWS>view.count) view.first=view.count>ROWS ? view.count-ROWS : 0;
+        dirty=true;
+    }
     HalAudioJack plugged = hal_audio_jack();
     if (jack != HAL_AUDIO_JACK_NONE && plugged == HAL_AUDIO_JACK_NONE) {
         close_scan(&queue);
@@ -875,6 +910,7 @@ void app_step(void)
     scan(&browser);
     scan(&queue);
     HalAudioStatus status = restored ? view.sound : hal_audio_status();
+    if (!restored && prefs.bt_on) bt_route(&status,plugged,now);
     account(status);
     if (view.track && status.state == HAL_AUDIO_STOPPED && !status.format.sample_rate)
         status.format = view.sound.format;
@@ -913,6 +949,7 @@ void app_step(void)
         dirty = true;
     }
     if (status.state == HAL_AUDIO_PLAYING || queue.open || fav_remaining) last_active = now;
+    if (usb_choosing()) return;
     unsigned idle = idle_action(now-last_input, now-last_active, view.battery.usb_power, ferrite_screen_timeout());
     if (idle == 2) { power_down(); return; }
     if (idle && !dark) blank();
@@ -986,17 +1023,9 @@ int app_screen_depth(void) { return (int)depth; }
 bool app_idle(void) { return (!browser.open || prefetched) && !queue.open && !fav_remaining && !dirty; }
 bool app_charging(void) { return parked; }
 
-// Storage-only USB. No settings database, artwork cache or index files.
+// The storage overlay does not own the Ferrite journals.
 const CardFile INTERFACE_CARD_FILES[1] = {{0}};
 const uint32_t INTERFACE_CARD_FILE_COUNT = 0;
 void app_request_rescan(void) { sources(); }
 void app_request_rescan_if_music_changed(void) { sources(); restore(); }
 struct ListenHistory *app_history_to_export(void) { return NULL; }
-void app_choice_show(const char *title, const StringId *options, int count, int current)
-{ (void)title; (void)options; (void)count; (void)current; }
-int app_choice_step(void) { return 0; }
-void app_choice_close(void) {}
-void app_remember_dac_volume(uint8_t level) { (void)level; }
-uint32_t app_dac_keys_start(void) { return 0; }
-AppDacKey app_dac_next_key(void) { return APP_DAC_KEY_LEAVE; }
-void app_dac_keys_stop(void) {}

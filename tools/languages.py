@@ -20,9 +20,11 @@ def translations():
         if key in rows or len(values)!=len(LANGS) or not all(values):
             raise ValueError(f"duplicate or incomplete translation: {key}")
         for value in values:
-            if value.count("{0}") != values[1].count("{0}"):
+            if sorted(re.findall(r"\{\d+\}",value)) != sorted(re.findall(r"\{\d+\}",values[1])):
                 raise ValueError(f"missing format argument: {key}")
             example = value.replace("{0}", "100" if key.endswith("UNPLUG") else "HIFIEC90.IMG")
+            if key.startswith("STR_USB_"):
+                example=re.sub(r"\{\d+\}", "4800" if key=="STR_USB_COUNTERS" else "44.1",value)
             if key=="STR_UPDATE_INVALID_IMAGE":
                 example += " (E99/99/99)"
             if sum(1+(ord(c)>=0x2e80) for c in example)>int(limit):

@@ -1,4 +1,4 @@
-# Ferrite 0.4.0 · FRT040
+# Ferrite 0.5.0 · FRT050
 
 ## Two targets, one player
 
@@ -16,17 +16,28 @@ The [renderer](../player/display.c) groups 320 × 10 strips into 40-row transfer
 
 [`player/state.c`](../player/state.c) keeps independent alternating records for settings and resume (2 × 512 bytes) and favorites (2 × 8,192 bytes). The newest valid sequence wins. Writes are read back before being accepted. Checkpoints include shutdown, USB entry and a settled pause or stop. On resume the player checks the path and size, then waits for Play to reopen the decoder.
 
-The computer keeps ownership of USB volumes until every exposed drive has been ejected and the last response has finished. Back reports outstanding volumes. It cannot flush the host’s filesystem cache.
+Favorite changes are committed immediately. The selected path is copied before moving packed entries. On failure Ferrite reverses the move without allocating a second table. Only a verified write publishes new offsets and a success notice. Bluetooth addresses and names, the power preference and the independent DAC volume occupy previously reserved bytes in the settings record.
+
+## Connections
+
+The [USB picker](../player/usb.c) runs the playback loop while the board waits for a decision. A host timeout selects charge only. Storage and UAC1 stop the decoder and suspend Bluetooth before loading the USB overlay. The computer keeps ownership of USB volumes until every exposed drive has been ejected and the last response has finished. Back reports outstanding volumes. It cannot flush the host’s filesystem cache.
+
+The [radio controller](../player/bluetooth.c) snapshots up to six scan results by address and keeps four recent connections. It waits for a confirmed link before saving, holds playback for 600 ms while opening the wireless path and pauses if that path disconnects. Jack sensing is unavailable during wireless output and briefly after changing routes.
+
+[FiiO](https://fiio.com/echomini_parameters) specifies SBC transmission. The external module has its own stack. [The board driver](https://github.com/BasilSkyWalk/echopod/blob/a2f48f041e36f9ddc79a0ab2150e5d896b38b142/docs/hardware.md) routes analogue audio **from** the DAC to the module. [UART1 commands](https://github.com/BasilSkyWalk/echopod/blob/a2f48f041e36f9ddc79a0ab2150e5d896b38b142/platform/device/logic/bt_module.c) control discovery, links and streaming at 115200 baud. Neither a reverse audio path nor an A2DP Sink command is documented. The interface exposes no OBEX Object Push endpoint or incoming file data channel. A [comparison of stock firmware](https://ap30.ensui.dev/related/snowsky_echo_mini) also found only transmit-side Bluetooth strings. Identifying additional module firmware features would require a protocol specification or hardware captures.
 
 ## Build measurements
 
-| FRT040 | Bytes |
+| FRT050 | Bytes |
 |---|---:|
-| AP code | 153,444 / 157,292 |
-| AP `.data` + `.bss` | 208,656 |
+| AP code | 146,904 / 157,292 |
+| AP `.data` + `.bss` | 190,492 |
 | AP `.noinit` | 79,960 |
-| Remaining `DATA_RAM` | 6,296 |
-| Largest active language pack | 8,742 / 12,288 |
+| Remaining `DATA_RAM` | 24,456 |
+| Playback `HIGH_RAM` | 66,652 / 72,192 |
+| USB overlay with `.bss` | 63,348 / 72,192 |
+| Resident tables | 13,140 / 18,432 |
+| Largest active language pack | 9,836 / 12,288 |
 | Update container | 5,242,884 |
 
-These are separate linker regions, not a total SRAM figure. The audio modules, overlays and stack have their own allocations. See also the [display design notes in Russian](DESIGN.md).
+The linker aligns `.noinit` to eight bytes after `.bss`. Fetch reports AP data headroom, not total SRAM. Playback and USB reuse the same `HIGH_RAM` window. The 40-row LCD buffer lives there during playback; USB messages use a separate 10-row buffer in `DATA_RAM`. The three terminal fonts are bit-packed. The largest lives in the CRC-checked resident tables, with a smaller built-in font as fallback. The PCM ring remains 112,000 bytes. See also the [display design notes in Russian](DESIGN.md).

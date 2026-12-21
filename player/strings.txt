@@ -11,6 +11,7 @@ UI_LANGUAGE|19|Язык / Language|Language|Sprache / Language|言語 / Language
 UI_TIMER|19|Таймер экрана|Screen timeout|Display-Timeout|画面消灯時間|Apagar pantalla
 UI_FETCH|25|Ferrite Fetch|Ferrite Fetch|Ferrite Fetch|Ferrite Fetch|Ferrite Fetch
 UI_TIME|19|Прослушано|Listening time|Hörzeit|総再生時間|Tiempo de escucha
+UI_BT|19|Bluetooth|Bluetooth|Bluetooth|Bluetooth|Bluetooth
 UI_CUSTOM|10|Свой|Custom|Manuell|カスタム|Personal
 UI_FLAT|10|Ровно|Flat|Neutral|フラット|Plano
 UI_POP|10|Поп|Pop|Pop|ポップ|Pop
@@ -60,6 +61,32 @@ UI_CHOOSE|37|Сначала выберите трек|Select a track first|Zuers
 UI_FULL|37|Избранное заполнено|Favorites full|Favoritenliste voll|お気に入りがいっぱいです|Lista de favoritos llena
 UI_REMOVED|37|Удалено из избранного|Removed from favorites|Aus Favoriten entfernt|お気に入りから削除しました|Se quitó de favoritos
 UI_ADDED|37|Добавлено в избранное|Added to favorites|Zu Favoriten hinzugefügt|お気に入りに追加しました|Se añadió a favoritos
+UI_STAR_FAILED|37|Не удалось сохранить избранное|Couldn't save favorites|Favoriten nicht gespeichert|お気に入りを保存できません|No se guardaron los favoritos
+UI_BT_ON|27|Bluetooth: вкл|Bluetooth: on|Bluetooth: ein|Bluetooth: オン|Bluetooth: sí
+UI_BT_OFF|27|Bluetooth: выкл|Bluetooth: off|Bluetooth: aus|Bluetooth: オフ|Bluetooth: no
+UI_BT_SCAN|27|Найти наушники|Find headphones|Kopfhörer suchen|ヘッドホンを検索|Buscar auriculares
+UI_BT_STOP|27|Остановить поиск|Stop search|Suche beenden|検索を停止|Detener búsqueda
+UI_BT_START|37|Запуск Bluetooth…|Starting Bluetooth…|Bluetooth startet…|Bluetooth 起動中…|Iniciando Bluetooth…
+UI_BT_SCANNING|37|Поиск устройств…|Searching…|Suche läuft…|検索中…|Buscando…
+UI_BT_EMPTY|37|Новых устройств нет|No new devices|Keine neuen Geräte|新しい機器がありません|Sin dispositivos nuevos
+UI_BT_LINK|37|Play подключить|Play to connect|Play verbinden|Play 接続|Play conectar
+UI_BT_LINKING|37|Подключение…|Connecting…|Verbinden…|接続中…|Conectando…
+UI_BT_CONNECTED|37|Наушники подключены|Headphones connected|Kopfhörer verbunden|接続済み|Auriculares conectados
+UI_BT_DROP|37|Подключено    Play отключить|Connected    Play to disconnect|Verbunden    Play trennen|接続済み    Play 切断|Conectado    Play desconectar
+UI_BT_FAILED|37|Не удалось подключиться|Connection failed|Verbindung fehlgeschlagen|接続に失敗しました|Error de conexión
+UI_BT_SILENT|37|Модуль не отвечает|Module not responding|Modul antwortet nicht|応答がありません|El módulo no responde
+UI_USB_FILES|27|Перенос файлов|File transfer|Dateiübertragung|ファイル転送|Transferir archivos
+UI_USB_DAC|27|USB DAC|USB DAC|USB DAC|USB DAC|USB DAC
+UI_USB_CHARGE|27|Только зарядка|Charge only|Nur laden|充電のみ|Solo carga
+UI_USB_HINT|37|Play выбрать    Back зарядка|Play select    Back charge only|Play wählen    Back nur laden|Play 決定    Back 充電のみ|Play elegir    Back solo carga
+STR_USB_CHOOSE_OUTPUT|29|Выберите USB DAC    VOL {0}|Select USB DAC    VOL {0}|USB DAC wählen    VOL {0}|USB DAC を選択    VOL {0}|Elige USB DAC    VOL {0}
+STR_USB_OUTPUT_FAILED|29|Ошибка аудиовыхода|Audio output failed|Audioausgabe fehlgeschlagen|音声出力エラー|Error de salida de audio
+STR_USB_FORMAT_VOLUME|29|{0} kHz  {1} bit  VOL {2}|{0} kHz  {1} bit  VOL {2}|{0} kHz  {1} bit  VOL {2}|{0} kHz  {1} bit  VOL {2}|{0} kHz  {1} bit  VOL {2}
+STR_USB_COUNTERS|37|M {0}  D {1}  R {2}  S {3}|M {0}  D {1}  R {2}  S {3}|M {0}  D {1}  R {2}  S {3}|M {0}  D {1}  R {2}  S {3}|M {0}  D {1}  R {2}  S {3}
+STR_USB_BATTERY|37|BAT {0}%|BAT {0}%|BAT {0}%|BAT {0}%|BAT {0}%
+STR_USB_BATTERY_CHARGING|37|BAT {0}% +|BAT {0}% +|BAT {0}% +|BAT {0}% +|BAT {0}% +
+STR_USB_BATTERY_UNKNOWN|37|BAT --|BAT --|BAT --|BAT --|BAT --
+UI_DAC_EXIT|37|Удерживайте Back для выхода|Hold Back to exit|Back halten zum Beenden|Back 長押しで終了|Mantén Back para salir
 UI_START_FAILED|37|Ошибка запуска. Перезагрузите плеер|Startup failed. Restart the player|Startfehler. Player neu starten|起動エラー。再起動してください|Error de inicio. Reinicia el equipo
 UI_PLAY_FAILED|37|Ошибка воспроизведения|Playback error|Wiedergabefehler|再生エラー|Error de reproducción
 UI_USB_WRITE|25|USB / Ошибка записи|USB / Write error|USB / Schreibfehler|USB / 書き込みエラー|USB / Error de escritura

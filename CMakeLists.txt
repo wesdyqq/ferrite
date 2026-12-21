@@ -4,7 +4,7 @@ set(ECHO_BOARD "echo-mini" CACHE STRING "" FORCE)
 set(ECHO_ENGINE_ONLY ON CACHE BOOL "")
 set(ECHO_INTERFACE ferrite CACHE STRING "")
 set(ECHO_RELEASE ON CACHE BOOL "")
-set(ECHO_FIRMWARE_VERSION "0.4.0" CACHE STRING "" FORCE)
+set(ECHO_FIRMWARE_VERSION "0.5.0" CACHE STRING "" FORCE)
 option(FERRITE_MOTION "Enable terminal animations and live waveform" ON)
 set(ECHO_BUILD_DEVICE ${CMAKE_CROSSCOMPILING} CACHE BOOL "")
 if(CMAKE_CROSSCOMPILING)
@@ -56,14 +56,14 @@ function(ferrite_packs var)
     set(${var} "${items}" PARENT_SCOPE)
 endfunction()
 add_library(ferrite STATIC player/app.c player/display.c player/media.c player/state.c
-    player/keys.c player/wave.c player/language.c build/player-${arch}.o)
+    player/keys.c player/wave.c player/language.c player/bluetooth.c player/usb.c build/player-${arch}.o)
 target_link_libraries(ferrite PUBLIC echo_engine echo_fonts PRIVATE echo_compact echo_library_scan)
 target_include_directories(ferrite PRIVATE .deps/echopod/src/library)
 target_compile_definitions(ferrite PRIVATE FERRITE_MOTION=$<BOOL:${FERRITE_MOTION}>)
 target_compile_options(ferrite PRIVATE -Wall -Wextra -Werror)
 if(CMAKE_CROSSCOMPILING)
     target_compile_definitions(echo_core PRIVATE ECHO_BUILTIN_ENGLISH)
-    target_compile_definitions(ferrite PRIVATE ECHO_STARTUP_SECTIONS)
+    target_compile_definitions(ferrite PRIVATE ECHO_STARTUP_SECTIONS ECHO_RESIDENT_TABLES)
     # Ferrite renders directly to strips; keep the required overlay header
     # without linking a scene VM and its separate theme renderer.
     set_property(TARGET echo_np_faces PROPERTY SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/np_faces/entry.c)
@@ -88,6 +88,12 @@ if(CMAKE_CROSSCOMPILING)
     endforeach()
     string(REPLACE "void board_main(void)" "#include \"power_gate.h\"\nvoid board_main(void)" main_body "${main_body}")
     string(REPLACE "board_display_start();" "confirm_cold_start();\n    board_display_start();" main_body "${main_body}")
+    # A timeout must not hand the disks to the host without an explicit choice.
+    string(REPLACE "ASK_TIMEOUT_MS = 5000" "ASK_TIMEOUT_MS = 30000" main_body "${main_body}")
+    string(REPLACE "choice < 0 ? saved_choice() : choice" "choice < 0 ? USB_CHOICE_CHARGE_ONLY : choice" main_body "${main_body}")
+    if(NOT main_body MATCHES "USB_CHOICE_CHARGE_ONLY : choice")
+        message(FATAL_ERROR "Unexpected USB choice ABI")
+    endif()
     string(REPLACE "i18n_text(STR_UPDATE_UNPLUG_AND_RESTART));"
         "i18n_text(STR_UPDATE_UNPLUG_AND_RESTART));\n        extern void ferrite_installed(void);\n        ferrite_installed();\n        return;" update_body "${update_body}")
     if(NOT update_body MATCHES "ferrite_installed\\(\\);" OR NOT main_body MATCHES "confirm_cold_start\\(\\);")
@@ -121,7 +127,7 @@ if(CMAKE_CROSSCOMPILING)
     endif()
     add_custom_target(ferrite_image
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/make_image.py
-            ${args} --brand Ferrite --build-tag FRT040 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
+            ${args} --brand Ferrite --build-tag FRT050 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/size_report.py
             --build ${CMAKE_BINARY_DIR}/engine --summary --nm ${CMAKE_NM}
         DEPENDS ${deps} VERBATIM)
