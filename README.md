@@ -16,7 +16,7 @@
 Open a folder, choose a track and press Play. Ferrite reads the internal drive or microSD directly, in filesystem order. There’s no library scan to wait for. On the next boot, your last track opens paused at the saved position.
 
 > [!IMPORTANT]
-> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.6.0 has been tested in SDL and EchoEmu, and the maintainer has run it on a physical Echo Mini 8 GB. Mask ROM recovery is still unverified.
+> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.6.0 has been tested in SDL and EchoEmu, and the maintainer has run it on a physical Echo Mini 8 GB, including USB DAC and Bluetooth audio. Mask ROM recovery is still unverified.
 
 ## Now playing
 

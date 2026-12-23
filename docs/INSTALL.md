@@ -30,7 +30,7 @@ On battery, hold Power until the waves appear (at least one second after firmwar
 
 ## Checking the new connections
 
-The maintainer ran 0.6.0 on a physical Echo Mini 8 GB and reports that it works, with a more responsive interface (a subjective impression, not a measurement). USB DAC and Bluetooth results were not recorded separately, so test them yourself before relying on them. `ports.png` shows the simulator, including sample DAC readings.
+The maintainer ran 0.6.0 on a physical Echo Mini 8 GB, including USB DAC and Bluetooth audio, and reports that everything works and the interface is more responsive (a subjective impression, not a measurement). `ports.png` shows the simulator, including sample DAC readings.
 
 1. Connect the player during playback. Choose **Charge only** with − / + and Play. Check that the track continues and no drives appear. Reconnect and try **File transfer**. Eject every drive on the host.
 2. With wired headphones, choose **USB DAC** and select the player as your sound output. Check both 44.1 and 48 kHz at low volume. Hold Back to exit; reconnect and check that DAC volume was remembered.
