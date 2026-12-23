@@ -1,0 +1,15 @@
+visual::raster::fill_rect
+visual::raster::xor_rect
+visual::text::text
+visual::text::label_width
+visual::wave::advance
+visual::motion::marquee_offset
+visual::motion::smoothstep
+visual::motion::mix
+visual::motion::spline
+visual::art::wave_rows
+visual::art::distances
+visual::art::boot_light
+visual::art::boot_rows
+visual::art::eye
+visual::art::changed_rows

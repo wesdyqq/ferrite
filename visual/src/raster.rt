@@ -1,0 +1,129 @@
+//! Fills, inversions and copies on a strip of 320-pixel rows.
+
+ghost { from native.List use get_elem? };
+ghost { from RattleIntegers.Integer use negsuc };
+
+pub const WIDTH: usize = 320;
+pub const STRIP: usize = 10;
+
+/// A coordinate from C, limited to ±2^16 so that sums of a few never overflow.
+#[inline]
+pub fn span(v: i32) -> i32
+    ensures { (negsuc 65535 ≤ℤ result) × (result ≤ℤ pos 65536) }
+{
+    if v < -65536 { -65536 } else if v > 65536 { 65536 } else { v }
+}
+
+/// `v`, clamped to `0..=hi`.
+#[inline]
+pub fn clamp(v: i32, hi: usize) -> usize
+    requires { hi < 2 ^ 16 }
+    ensures { result ≤ hi }
+{
+    if v <= 0 { 0 } else if v >= hi as i32 { hi } else { v as usize }
+}
+
+/// One row of pixels, `px[from..to]`, becomes `color`. Nothing else changes.
+#[inline]
+pub fn fill_span(px: &mut [u16], from: usize, to: usize, color: u16)
+    requires { (from ≤ to) × (to ≤ length px.old) }
+    ensures same_length { length px.new ≡ length px.old }
+    ensures inside { (k : ℕ) → from ≤ k → k < to → get_elem? px.new k ≡ Some color }
+    ensures outside { (k : ℕ) → (k < from) ⊎ (to ≤ k) → get_elem? px.new k ≡ get_elem? px.old k }
+{
+    let mut i = from;
+    while i < to {
+        px[i] = color;
+        i += 1;
+    }
+}
+
+/// The part of the rectangle `x, y, w, h` that lies in the strip of `rows` rows from `top`
+/// becomes `color`. The strip is `rows` rows of 320 pixels.
+pub fn fill_rect(px: &mut [u16], top: i32, rows: usize, x: i32, y: i32, w: i32, h: i32, color: u16)
+    requires { (rows ≤ 64) × (length px.old ≡ 320 * rows) }
+    ensures { length px.new ≡ length px.old }
+{
+    // C's int arithmetic; where it would overflow C is undefined, and here the clamps still
+    // keep every index inside the strip.
+    let x0 = clamp(x, WIDTH);
+    let x1 = clamp(x.wrapping_add(w), WIDTH);
+    let y0 = clamp(y.wrapping_sub(top), rows);
+    let y1 = clamp(y.wrapping_add(h).wrapping_sub(top), rows);
+    if x0 >= x1 {
+        return;
+    }
+    let mut row = y0;
+    while row < y1 {
+        fill_span(px, row * WIDTH + x0, row * WIDTH + x1, color);
+        row += 1;
+    }
+}
+
+/// XOR every pixel of `px[from..to]` with `mask`, as the menu's selection bar does.
+#[inline]
+pub fn xor_span(px: &mut [u16], from: usize, to: usize, mask: u16)
+    requires { (from ≤ to) × (to ≤ length px.old) }
+    ensures { length px.new ≡ length px.old }
+{
+    let mut i = from;
+    while i < to {
+        px[i] = px[i] ^ mask;
+        i += 1;
+    }
+}
+
+/// XOR the part of a rectangle that lies in the strip, like `fill_rect`.
+pub fn xor_rect(px: &mut [u16], top: i32, rows: usize, x: i32, y: i32, w: i32, h: i32, mask: u16)
+    requires { (rows ≤ 64) × (length px.old ≡ 320 * rows) }
+    ensures { length px.new ≡ length px.old }
+{
+    // C's int arithmetic; where it would overflow C is undefined, and here the clamps still
+    // keep every index inside the strip.
+    let x0 = clamp(x, WIDTH);
+    let x1 = clamp(x.wrapping_add(w), WIDTH);
+    let y0 = clamp(y.wrapping_sub(top), rows);
+    let y1 = clamp(y.wrapping_add(h).wrapping_sub(top), rows);
+    if x0 >= x1 {
+        return;
+    }
+    let mut row = y0;
+    while row < y1 {
+        xor_span(px, row * WIDTH + x0, row * WIDTH + x1, mask);
+        row += 1;
+    }
+}
+
+/// One row of a glyph at most 16 pixels wide that lies wholly inside the clip: bit `b` of
+/// `bits` sets `px[at + b]`. Callers pass bits below 2^16, so `b & 15` is `b`.
+#[inline]
+pub fn glyph_row_inside(px: &mut [u16], at: usize, bits: u32, color: u16)
+    requires { at + 16 ≤ length px.old }
+    ensures { length px.new ≡ length px.old }
+{
+    let mut rest = bits;
+    'bits: while rest != 0 {
+        px[at + (rest.trailing_zeros() & 15) as usize] = color;
+        rest = rest & rest.wrapping_sub(1);
+    }
+}
+
+/// One row of a 1-bit glyph: bit `b` of `bits` sets pixel `x + b`, clipped to `left..end`
+/// and to the row. `row` is the first pixel of the strip's row.
+pub fn glyph_row(px: &mut [u16], row: usize, x: i32, bits: u32, left: i32, end: i32, color: u16)
+    requires { row + 320 ≤ length px.old }
+    ensures { length px.new ≡ length px.old }
+{
+    let lo = clamp(span(left), WIDTH) as i32;
+    let hi = clamp(span(end), WIDTH) as i32;
+    let x = span(x);
+    let mut rest = bits;
+    'bits: while rest != 0 {
+        let b = rest.trailing_zeros();
+        let at = x + (b & 31) as i32;
+        if at >= lo && at < hi {
+            px[row + clamp(at, WIDTH - 1)] = color;
+        }
+        rest = rest & rest.wrapping_sub(1);
+    }
+}

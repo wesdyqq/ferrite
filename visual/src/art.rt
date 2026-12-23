@@ -1,0 +1,310 @@
+//! Procedural pixels: the waveform's antialiased line, the boot screen's dithered waves,
+//! Ferrite's eye and the row hashes that decide which rows reach the panel.
+
+ghost { from RattleIntegers.Integer use negsuc };
+
+use crate::raster::{WIDTH, clamp, span};
+
+static BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/// The ordered-dither threshold at `x, y`.
+#[inline]
+pub fn bayer(x: u32, y: u32) -> u32
+    ensures { result < 16 }
+{
+    let v = BAYER[((y & 3) * 4 + (x & 3)) as usize] as u32;
+    if v > 15 { 15 } else { v }
+}
+
+/// White scaled to a coverage of 0..=16, as RGB565 gray.
+#[inline]
+fn gray(coverage: u32) -> u16
+    requires { coverage ≤ 16 }
+{
+    let n = coverage * 31 / 16;
+    (n * 2048 + n * 64 + n) as u16
+}
+
+/// The visualizer's line in the rows `top..top + rows` of a 320-column buffer. `wave` is the
+/// signed displacement of each column in 1/16 px from the line at `base_row`.
+pub fn wave_rows(px: &mut [u16], top: i32, rows: usize, wave: &[i16], wave_top: i32, height: i32)
+    requires { (rows ≤ 64) × (length px.old ≡ 320 * rows) × (length wave.now ≡ 320) }
+    ensures { length px.new ≡ length px.old }
+{
+    let top = span(top);
+    let wave_top = span(wave_top);
+    let height = if height < 0 { 0 } else if height > 64 { 64 } else { height };
+    if rows == 0 || top >= wave_top + height || top + rows as i32 <= wave_top {
+        return;
+    }
+    let base = (wave_top + height / 2) * 16;
+    let mut last = base - wave[0] as i32;
+    let mut x: usize = 0;
+    'columns: while x < WIDTH {
+        let now = base - wave[x] as i32;
+        let lo = if now < last { now } else { last };
+        let hi = if now > last { now } else { last };
+        let first = floor16(lo);
+        let end = floor16(hi + 15);
+        // Only the rows of the strip: C skipped the others one by one.
+        let stop = if end < top + rows as i32 - 1 { end } else { top + rows as i32 - 1 };
+        let mut y = if first > top { first } else { top };
+        'rows: while y <= stop {
+            let gap = if y * 16 < lo { lo - y * 16 } else if y * 16 > hi { y * 16 - hi } else { 0 };
+            px[(y - top) as usize * WIDTH + x] = if gap == 0 { 65535 } else if gap >= 16 { gray(0) } else { gray((16 - gap) as u32) };
+            y += 1;
+        }
+        last = now;
+        x += 1;
+    }
+}
+
+/// `floor(v / 16)`, as C's `v / 16` gives for the nonnegative values that it sees.
+#[inline]
+fn floor16(v: i32) -> i32
+    requires { (negsuc 1999999 ≤ℤ v) × (v ≤ℤ pos 2000000) }
+    ensures { (negsuc 124999 ≤ℤ result) × (result ≤ℤ pos 125000) }
+{
+    v / 16
+}
+
+/// One quadrant of the boot screen's distance field: for each pixel, the radius of the first
+/// integer circle that it is outside of, walking the boundary along each row.
+pub fn distances(field: &mut [u8])
+    requires { length field.old ≡ 85 * 160 }
+    ensures { length field.new ≡ length field.old }
+{
+    let mut y: u32 = 0;
+    'lines: while y < 85 {
+        let mut r: u32 = y;
+        let mut x: u32 = 0;
+        'columns: while x < 160 {
+            if r < 1000 && (r + 1) * (r + 1) <= x * x + y * y {
+                r += 1;
+            }
+            field[(y * 160 + x) as usize] = if r > 255 { 255 } else { r as u8 };
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+/// The light at each radius for boot frame `age` of `boot_ms`: four fronts 37 px apart.
+pub fn boot_light(light: &mut [u8], age: u32, boot_ms: u32)
+    requires { length light.old ≡ 184 }
+    ensures { length light.new ≡ 184 }
+{
+    let mut i: usize = 0;
+    'clear: while i < 184 {
+        light[i] = 0;
+        i += 1;
+    }
+    let boot = if boot_ms == 0 { 1 } else { boot_ms };
+    let boot = if boot > 1000000 { 1000000 } else { boot };
+    let age = if age > 4000000 { 4000000 } else { age };
+    let front = 18 + (age * 230 / boot) as i32;
+    let front = if front > 1000 { 1000 } else { front };
+    let mut wave: i32 = 0;
+    'fronts: while wave < 4 {
+        let radius = front - wave * 37;
+        let mut k: i32 = 0;
+        'ring: while k < 25 {
+            let at = radius - k;
+            if at >= 0 && at < 184 {
+                light[at as usize] = if k < 2 { 16 } else { (1 + (24 - k) * (24 - k) / 35) as u8 };
+            }
+            k += 1;
+        }
+        wave += 1;
+    }
+}
+
+/// The light at a field radius; radii past the table are dark.
+#[inline]
+fn lit(light: &[u8], radius: u8) -> u32
+    requires { length light.now ≡ 184 }
+{
+    let r = radius as usize;
+    if r < 184 { light[r] as u32 } else { 0 }
+}
+
+/// Boot rows `y0..y0 + rows` from the field and the light, mirrored about the center.
+/// Four columns per step, so each row reads its four dither thresholds once.
+pub fn boot_rows(px: &mut [u16], y0: u32, rows: usize, field: &[u8], light: &[u8])
+    requires { (rows ≤ 64) × (length px.old ≡ 320 * rows) × (length field.now ≡ 85 * 160) × (length light.now ≡ 184) }
+    ensures { length px.new ≡ length px.old }
+{
+    let mut j: usize = 0;
+    'rows: while j < rows {
+        let line = if y0 > 1000 { 1000 } else { y0 } + j as u32;
+        let source = (if line < 85 { 84 - line } else if line - 85 < 85 { line - 85 } else { 84 }) as usize;
+        let t0 = bayer(0, line);
+        let t1 = bayer(1, line);
+        let t2 = bayer(2, line);
+        let t3 = bayer(3, line);
+        let mut q: usize = 0;
+        'columns: while q < 40 {
+            let x = 4 * q;
+            let f = source * 160 + x;
+            let r = j * WIDTH + 160 + x;
+            let l = j * WIDTH + 156 - x;
+            let v0 = lit(light, field[f]);
+            let v1 = lit(light, field[f + 1]);
+            let v2 = lit(light, field[f + 2]);
+            let v3 = lit(light, field[f + 3]);
+            px[r] = if v0 > t0 { 65535 } else { 0 };
+            px[r + 1] = if v1 > t1 { 65535 } else { 0 };
+            px[r + 2] = if v2 > t2 { 65535 } else { 0 };
+            px[r + 3] = if v3 > t3 { 65535 } else { 0 };
+            // Column 159 - x - k takes the threshold of column 3 - k.
+            px[l + 3] = if v0 > t3 { 65535 } else { 0 };
+            px[l + 2] = if v1 > t2 { 65535 } else { 0 };
+            px[l + 1] = if v2 > t1 { 65535 } else { 0 };
+            px[l] = if v3 > t0 { 65535 } else { 0 };
+            q += 1;
+        }
+        j += 1;
+    }
+}
+
+static UPPER: [u16; 34] = [
+    0, 174, 93, 45, 94, 67, 99, 88, 108, 105, 122, 119, 140, 128, 158, 132, 181, 131, 206, 126,
+    232, 118, 257, 107, 282, 93, 306, 74, 323, 54, 336, 32, 348, 0,
+];
+static LOWER: [u16; 46] = [
+    0, 174, 22, 162, 47, 151, 66, 146, 83, 144, 99, 147, 112, 154, 121, 165, 126, 177, 128, 192,
+    159, 172, 185, 158, 208, 148, 226, 143, 242, 142, 255, 146, 265, 156, 272, 171, 275, 192,
+    292, 162, 309, 122, 326, 72, 348, 0,
+];
+
+/// The value of the polyline through `knots` (pairs of x and y on a 348 × 192 grid) at `x`.
+fn contour(knots: &[u16], x: u32) -> u32
+    requires { (4 ≤ length knots.now) × (length knots.now % 2 ≡ 0) }
+    ensures { result ≤ 65535 }
+{
+    let count = knots.len() / 2;
+    let mut k: usize = 0;
+    'find: while k + 2 < count {
+        if x <= knots[2 * k + 2] as u32 {
+            break;
+        }
+        k += 1;
+    }
+    let x0 = small(knots[2 * k]);
+    let y0 = small(knots[2 * k + 1]);
+    let x1 = small(knots[2 * k + 2]);
+    let y1 = small(knots[2 * k + 3]);
+    let x = if x > 1000 { 1000 } else { x as i32 };
+    if x1 <= x0 {
+        return y0 as u32;
+    }
+    let v = y0 + interpolate(y1 - y0, x - x0) / (x1 - x0);
+    if v < 0 { 0 } else if v > 65535 { 65535 } else { v as u32 }
+}
+
+/// A knot coordinate. The grid is 348 × 192, so this never changes a value.
+#[inline]
+fn small(v: u16) -> i32
+    ensures { (pos 0 ≤ℤ result) × (result ≤ℤ pos 1000) }
+{
+    if v > 1000 { 1000 } else { v as i32 }
+}
+
+#[inline]
+fn interpolate(rise: i32, run: i32) -> i32
+    requires { (negsuc 999 ≤ℤ rise) × (rise ≤ℤ pos 1000) × (negsuc 999 ≤ℤ run) × (run ≤ℤ pos 1000) }
+    ensures { (negsuc 1000000 ≤ℤ result) × (result ≤ℤ pos 1000000) }
+{
+    rise * run
+}
+
+fn upper() -> &'static [u16]
+    ensures { (length result.now ≡ 34) }
+{
+    &UPPER
+}
+
+fn lower() -> &'static [u16]
+    ensures { (length result.now ≡ 46) }
+{
+    &LOWER
+}
+
+/// Ferrite's eye: 116 columns of white between the two contours, with a dithered lower edge.
+/// `spans` gets, for each column, the top and bottom row and a 5-bit mask of the dark pixels
+/// above the bottom row.
+pub fn eye(spans: &mut [u8])
+    requires { length spans.old ≡ 3 * 116 }
+    ensures { length spans.new ≡ length spans.old }
+{
+    let mut i: u32 = 0;
+    'columns: while i < 116 {
+        let x = i * 3 + 1;
+        let a = contour(upper(), x) / 3;
+        let b = contour(lower(), x) / 3;
+        let mut mask: u32 = 0;
+        if b > a {
+            let mut j: u32 = 0;
+            'edge: while j < 5 && j + 1 < b - a {
+                if bayer(i, b - j) + 2 * j < 9 {
+                    mask += 1 << j;
+                }
+                j += 1;
+            }
+        }
+        let at = (3 * i) as usize;
+        spans[at] = if a > 255 { 255 } else { a as u8 };
+        spans[at + 1] = if b > 255 { 255 } else { b as u8 };
+        spans[at + 2] = mask as u8;
+        i += 1;
+    }
+}
+
+/// EchoPod's FNV-1a over pixel pairs, never 0, which marks an unknown row.
+pub fn row_hash(px: &[u16], from: usize, width: usize) -> u32
+    requires { from + width ≤ length px.now }
+{
+    let mut hash: u32 = 2166136261;
+    let mut i: usize = 0;
+    'pairs: while i + 1 < width {
+        hash ^= px[from + i] as u32 | (px[from + i + 1] as u32) << 16;
+        hash = hash.wrapping_mul(16777619);
+        i += 2;
+    }
+    if i < width {
+        hash ^= px[from + i] as u32;
+        hash = hash.wrapping_mul(16777619);
+    }
+    if hash == 0 { 1 } else { hash }
+}
+
+/// Which rows of a strip changed since `hashes` was written, updating it. Rows outside the
+/// table always count as changed. Returns `first * 65536 + count`, or 0 for none.
+pub fn changed_rows(hashes: &mut [u32], y: i32, px: &[u16], rows: usize) -> u32
+    requires { (rows ≤ 64) × (320 * rows ≤ length px.now) }
+    ensures { length hashes.new ≡ length hashes.old }
+{
+    let mut first: usize = 64;
+    let mut last: usize = 0;
+    let y = span(y);
+    let mut row: usize = 0;
+    'rows: while row < rows {
+        let hash = row_hash(px, row * WIDTH, WIDTH);
+        let at = y + row as i32;
+        let changed = if at < 0 || at >= 1024 || at as usize >= hashes.len() {
+            true
+        } else {
+            let old = hashes[at as usize];
+            hashes[at as usize] = hash;
+            old != hash
+        };
+        if changed {
+            if first == 64 {
+                first = row;
+            }
+            last = row;
+        }
+        row += 1;
+    }
+    if first >= 64 || last < first { 0 } else { first as u32 * 65536 + (last - first + 1) as u32 }
+}

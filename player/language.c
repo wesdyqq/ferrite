@@ -42,3 +42,9 @@ const uint16_t *language_glyph(unsigned cp)
     }
     return NULL;
 }
+
+const uint16_t *language_atlas(size_t *count)
+{
+    *count = glyphs*GLYPH_WORDS;
+    return glyphs ? atlas : (const uint16_t *)"";
+}

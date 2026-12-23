@@ -1,0 +1,275 @@
+//! Terminal text: UTF-8, the JetBrains Mono atlas, Japanese glyphs and clipping.
+
+use crate::raster::{STRIP, WIDTH, clamp, glyph_row, glyph_row_inside, span};
+
+ghost { from RattleIntegers.Integer use negsuc };
+
+/// The glyph of `cp` in the bundled atlas, or 255 for none.
+pub fn glyph_index(cp: u32) -> u32
+    ensures { result < 256 }
+{
+    if cp >= 32 && cp <= 126 {
+        return cp - 32;
+    }
+    if cp >= 0x410 && cp <= 0x44f {
+        return 95 + cp - 0x410;
+    }
+    if cp == 0x401 { return 159; }
+    if cp == 0x451 { return 160; }
+    if cp == 0x2026 { return 161; }
+    if cp == 0xb1 { return 162; }
+    if cp == 0x2013 || cp == 0x2014 { return 163; }
+    if cp == 196 { return 164; }
+    if cp == 214 { return 165; }
+    if cp == 220 { return 166; }
+    if cp == 223 { return 167; }
+    if cp == 228 { return 168; }
+    if cp == 246 { return 169; }
+    if cp == 252 { return 170; }
+    if cp == 193 { return 171; }
+    if cp == 201 { return 172; }
+    if cp == 205 { return 173; }
+    if cp == 211 { return 174; }
+    if cp == 218 { return 175; }
+    if cp == 209 { return 176; }
+    if cp == 225 { return 177; }
+    if cp == 233 { return 178; }
+    if cp == 237 { return 179; }
+    if cp == 243 { return 180; }
+    if cp == 250 { return 181; }
+    if cp == 241 { return 182; }
+    255
+}
+
+#[inline]
+fn byte_at(s: &[u8], i: usize) -> u32 {
+    if i < s.len() { s[i] as u32 } else { 0 }
+}
+
+/// The code point at `at`, as EchoPod's `utf8_next` decodes it. The text ends at its
+/// first zero byte or at the end of the slice. `next` gets the index after it.
+pub fn utf8_next(s: &[u8], at: usize, next: &mut usize) -> u32
+    requires { at < length s.now }
+    ensures { (at < next.new) × (next.new ≤ length s.now) }
+{
+    let lead = s[at] as u32;
+    let size: usize = if lead < 0x80 { 1 }
+        else if lead & 0xe0 == 0xc0 { 2 }
+        else if lead & 0xf0 == 0xe0 { 3 }
+        else if lead & 0xf8 == 0xf0 { 4 }
+        else { 0 };
+    if size == 1 {
+        *next = at + 1;
+        return lead;
+    }
+    if size == 0 || s.len() - at < size {
+        *next = at + 1;
+        return 0xfffd;
+    }
+    let mut value = lead & (0x7f >> size as u32);
+    let mut k: usize = 1;
+    while k < size {
+        let b = s[at + k] as u32;
+        if b & 0xc0 != 0x80 {
+            *next = at + 1;
+            return 0xfffd;
+        }
+        value = ((value & 0x3ffffff) << 6) | (b & 0x3f);
+        k += 1;
+    }
+    let least: u32 = if size == 2 { 0x80 } else if size == 3 { 0x800 } else { 0x10000 };
+    *next = at + size;
+    if value < least || value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff) {
+        return 0xfffd;
+    }
+    value
+}
+
+/// Each Japanese record is a code point and 16 rows. The atlas is sorted by code point.
+/// Returns the index of the first row plus one, or 0.
+pub fn japanese(atlas: &[u16], cp: u32) -> usize
+    ensures { (result ≡ 0) ⊎ ((1 ≤ result) × (result + 15 ≤ length atlas.now)) }
+{
+    let glyphs = atlas.len() / 17;
+    let mut lo: usize = 0;
+    let mut hi: usize = glyphs;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let found = atlas[17 * mid] as u32;
+        if found == cp {
+            return 17 * mid + 1;
+        }
+        if found < cp { lo = mid + 1; } else { hi = mid; }
+    }
+    0
+}
+
+/// The row of a 16-row Japanese glyph that `line` of a taller cell shows, or 16 for none.
+#[inline]
+fn glyph_line(line: i32, inset: i32) -> usize
+    requires { (negsuc 200000 ≤ℤ line) × (line ≤ℤ pos 200000) × (pos 0 ≤ℤ inset) × (inset ≤ℤ pos 4) }
+    ensures { result ≤ 16 }
+{
+    let r = line - inset;
+    if r < 0 || r >= 16 { 16 } else { r as usize }
+}
+
+#[inline]
+fn advance_of(index: u32, w: i32) -> i32
+    requires { (pos 8 ≤ℤ w) × (w ≤ℤ pos 12) }
+    ensures { (pos 8 ≤ℤ result) × (result ≤ℤ pos 16) }
+{
+    if index == 255 { 16 } else { w }
+}
+
+/// How wide a label is: 16 pixels for a glyph outside the atlas, `w` for the others.
+pub fn label_width(s: &[u8], w: i32) -> i32
+    requires { (pos 8 ≤ℤ w) × (w ≤ℤ pos 12) }
+{
+    let mut width: i32 = 0;
+    let mut at: usize = 0;
+    'chars: while at < s.len() {
+        if s[at] == 0 || width > 1_000_000 {
+            break;
+        }
+        let mut next = at + 1;
+        let cp = utf8_next(s, at, &mut next);
+        width += advance_of(glyph_index(cp), w);
+        at = next;
+    }
+    width
+}
+
+/// Bits `w` wide at bit `bit` of a little-endian bit-packed font. Zero past its end.
+#[inline]
+pub fn font_bits(font: &[u8], bit: usize, w: u32) -> u32
+    requires { w < 16 }
+{
+    let at = bit / 8;
+    if at + 1 >= font.len() {
+        return 0;
+    }
+    let pair = font[at] as u32 | (font[at + 1] as u32) << 8;
+    (pair >> (bit % 8) as u32) & (1u32 << w).wrapping_sub(1)
+}
+
+/// Draws `s` from `x` at `y`, clipped to `x..end` and to the strip from `top`, as Ferrite's
+/// terminal renderer does. Unless `scrolling`, a label that doesn't fit ends in an ellipsis.
+/// A glyph that neither font has is left for EchoPod's international faces: its code point
+/// and pen position go to `pending`, two words each, and the result counts them.
+pub fn text(
+    px: &mut [u16], top: i32, x: i32, y: i32, end: i32, w: i32, color: u16, s: &[u8],
+    mono8: &[u8], mono10: &[u8], mono12: &[u8], atlas: &[u16], scroll: i32, scrolling: bool,
+    pending: &mut [u32],
+) -> u32
+    requires { length px.old ≡ 320 * 10 }
+    ensures { length px.new ≡ length px.old }
+{
+    let top = span(top);
+    let x = span(x);
+    let y = span(y);
+    let end = span(end);
+    let scroll = span(scroll);
+    let mut w: i32 = if w == 12 { 12 } else if w == 10 { 10 } else { 8 };
+    if w == 12 {
+        let n = mono12.len();
+        if n == 0 || mono12[n - 1] == 0 {
+            w = 10;
+        }
+    }
+    let h = w * 2;
+    if top >= y + h || top + STRIP as i32 <= y {
+        return 0;
+    }
+    let font: &[u8] = if w == 8 { mono8 } else if w == 10 { mono10 } else { mono12 };
+    let left = x;
+    let mut x = x - scroll;
+    let mut found: u32 = 0;
+    let mut at: usize = 0;
+    let first = if y > top { y } else { top };
+    let last = if y + h < top + STRIP as i32 { y + h } else { top + STRIP as i32 };
+    let mask: u32 = if w == 8 { 255 } else if w == 10 { 1023 } else { 4095 };
+    // `at < cap` is `at + 1 < font.len()`.
+    let cap = if font.len() > 0 { font.len() - 1 } else { 0 };
+    let lo = clamp(left, WIDTH) as i32;
+    let hi = clamp(end, WIDTH) as i32;
+    'chars: while at < s.len() && x < end {
+        if s[at] == 0 {
+            break;
+        }
+        let mut next = at + 1;
+        let cp = utf8_next(s, at, &mut next);
+        at = next;
+        let mut index = glyph_index(cp);
+        let mut advance = advance_of(index, w);
+        let more = at < s.len() && s[at] != 0;
+        let mut stop = false;
+        if !scrolling && x + advance + (if more { w } else { 0 }) > end {
+            index = 161;
+            advance = w;
+            stop = true;
+        }
+        if x + advance <= left {
+            x += advance;
+            if stop { break; }
+            continue;
+        }
+        let jp = if index == 255 { japanese(atlas, cp) } else { 0 };
+        if index == 255 && cp >= 128 && jp == 0 {
+            let slot = 2 * found as usize;
+            if slot + 1 < pending.len() && found < 64 {
+                pending[slot] = cp;
+                pending[slot + 1] = (x + 1048576) as u32;
+                found += 1;
+            }
+            x += advance;
+            if stop { break; }
+            continue;
+        }
+        if index == 255 && jp == 0 {
+            index = 31;
+        }
+        if jp != 0 {
+            let inset = (h - 16) / 2;
+            let mut yy = first;
+            'rows: while yy < last {
+                let k = glyph_line(yy - y, inset);
+                if k < 16 && jp + k < atlas.len() {
+                    glyph_row(px, (yy - top) as usize * WIDTH, x, atlas[jp + k] as u32, left, end, color);
+                }
+                yy += 1;
+            }
+        } else {
+            // One glyph of the bit-packed font: row `line` starts at bit (index·h + line)·w.
+            let mut yy = first;
+            let mut row = (first - top) as usize * WIDTH;
+            let step = w as usize;
+            let mut bit = (index as usize * h as usize + (first - y) as usize) * step;
+            // The glyph's last row ends inside the font, so every row before it does too.
+            let stop = bit + (last - yy) as usize * step;
+            // Bits are below 2^w, so a glyph with x ≥ lo and x + 16 ≤ hi needs no clipping.
+            let inside = x >= lo && x + 16 <= hi;
+            if stop / 8 < cap && inside {
+                'fast: while yy < last {
+                    let pair = font[bit / 8] as u32 | (font[bit / 8 + 1] as u32) << 8;
+                    glyph_row_inside(px, row + x as usize, (pair >> (bit % 8) as u32) & mask, color);
+                    bit += step;
+                    row += WIDTH;
+                    yy += 1;
+                }
+            } else if stop / 8 < cap {
+                'lines: while yy < last {
+                    let pair = font[bit / 8] as u32 | (font[bit / 8 + 1] as u32) << 8;
+                    let bits = (pair >> (bit % 8) as u32) & mask;
+                    glyph_row(px, row, x, bits, lo, hi, color);
+                    bit += step;
+                    row += WIDTH;
+                    yy += 1;
+                }
+            }
+        }
+        x += advance;
+        if stop { break; }
+    }
+    found
+}

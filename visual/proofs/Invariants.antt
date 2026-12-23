@@ -1,0 +1,224 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.visual.crate.given use raster-fill_span-given, raster-fill_rect-given, raster-xor_span-given, raster-xor_rect-given, raster-glyph_row-given, raster-glyph_row_inside-given, text-japanese-given, text-utf8_next-given, text-label_width-given, text-text-given
+from Rattle.visual.crate.given use wave-spectrum-given, wave-magnitude-given, wave-advance-given
+from Rattle.visual.crate.given use art-contour-given, art-changed_rows-given, art-eye-given, art-row_hash-given, art-distances-given, art-boot_light-given, art-boot_rows-given, art-wave_rows-given
+from RattleIntegers.Integer use negsuc, pos, ◌≤ℤ◌, ◌<ℤ◌, ◌+ℤ◌, ◌-ℤ◌, ◌*ℤ◌, magnitude
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, None, Option, Some, length, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use get_elem?
+
+abbrev pub raster-fill_span {𝓁} : raster-fill_span-given {𝓁, _}
+raster-fill_span = record {
+  loop-i = λ now.
+    (now.args.from ≤ now.i) × (now.i ≤ now.args.to)
+    × (length now.px.old ≡ length now.args.px.old)
+    × ((k : ℕ) → now.args.from ≤ k → k < now.i → get_elem? now.px.old k ≡ Some now.args.color)
+    × ((k : ℕ) → (k < now.args.from) ⊎ (now.i ≤ k) → get_elem? now.px.old k ≡ get_elem? now.args.px.old k);
+  loop-i-measure = λ now. now.args.to - now.i;
+}
+
+abbrev pub raster-fill_rect {𝓁} : raster-fill_rect-given {𝓁, _}
+raster-fill_rect = record {
+  loop-row = λ now. (length now.px.old ≡ length now.args.px.old) × (now.y1 ≤ now.args.rows) × (now.x0 < now.x1) × (now.x1 ≤ 320);
+  loop-row-measure = λ now. now.y1 - now.row;
+}
+
+abbrev pub raster-xor_span {𝓁} : raster-xor_span-given {𝓁, _}
+raster-xor_span = record {
+  loop-i = λ now. (now.i ≤ now.args.to) × (length now.px.old ≡ length now.args.px.old);
+  loop-i-measure = λ now. now.args.to - now.i;
+}
+
+abbrev pub raster-xor_rect {𝓁} : raster-xor_rect-given {𝓁, _}
+raster-xor_rect = record {
+  loop-row = λ now. (length now.px.old ≡ length now.args.px.old) × (now.y1 ≤ now.args.rows) × (now.x0 < now.x1) × (now.x1 ≤ 320);
+  loop-row-measure = λ now. now.y1 - now.row;
+}
+
+abbrev pub raster-glyph_row {𝓁} : raster-glyph_row-given {𝓁, _}
+raster-glyph_row = record {
+  bits = λ now. (length now.px.old ≡ length now.args.px.old) × (now.rest < 2 ^ 32);
+  bits-measure = λ now. now.rest;
+}
+
+abbrev pub raster-glyph_row_inside {𝓁} : raster-glyph_row_inside-given {𝓁, _}
+raster-glyph_row_inside = record {
+  bits = λ now. (length now.px.old ≡ length now.args.px.old) × (now.rest < 2 ^ 32)
+    × (now.args.at + 16 ≤ length now.px.old);
+  bits-measure = λ now. now.rest;
+}
+
+abbrev pub text-japanese {𝓁} : text-japanese-given {𝓁, _}
+text-japanese = record {
+  loop-lo = λ now. (now.lo ≤ now.hi) × (now.hi ≤ now.glyphs) × (17 * now.glyphs ≤ length now.atlas.now);
+  loop-lo-measure = λ now. now.hi - now.lo;
+}
+
+abbrev pub text-label_width {𝓁} : text-label_width-given {𝓁, _}
+text-label_width = record {
+  chars = λ now. (now.at ≤ length now.s.now) × (pos 0 ≤ℤ now.width) × (now.width ≤ℤ pos 1000016)
+    × (pos 8 ≤ℤ now.w) × (now.w ≤ℤ pos 12);
+  chars-measure = λ now. length now.s - now.at;
+}
+
+abbrev pub text-text {𝓁} : text-text-given {𝓁, _}
+text-text = record {
+  chars = λ now. (now.at ≤ length now.s.now) × (now.found ≤ 64)
+    × (length now.px.old ≡ 3200) × (length now.pending.old ≡ length now.args.pending.old)
+    × (negsuc 131071 ≤ℤ now.x) × (now.x ≤ℤ pos 131072) × (now.end ≤ℤ pos 65536)
+    × ((now.w ≡ pos 8) ⊎ (now.w ≡ pos 10) ⊎ (now.w ≡ pos 12)) × (now.h ≡ now.w *ℤ pos 2)
+    × (now.top ≤ℤ now.first) × (now.y ≤ℤ now.first) × (now.last ≤ℤ now.top +ℤ pos 10) × (now.last ≤ℤ now.y +ℤ now.h)
+    × (negsuc 65535 ≤ℤ now.top) × (now.top ≤ℤ pos 65536) × (negsuc 65535 ≤ℤ now.y) × (now.y ≤ℤ pos 65536);
+  chars-measure = λ now. length now.s - now.at;
+  rows = λ now. (length now.px.old ≡ 3200) × (now.first ≤ℤ now.yy)
+    × (now.top ≤ℤ now.first) × (now.y ≤ℤ now.first) × (now.last ≤ℤ now.top +ℤ pos 10) × (now.last ≤ℤ now.y +ℤ now.h)
+    × ((now.w ≡ pos 8) ⊎ (now.w ≡ pos 10) ⊎ (now.w ≡ pos 12)) × (now.h ≡ now.w *ℤ pos 2)
+    × (1 ≤ now.jp) × (now.jp + 15 ≤ length now.atlas.now)
+    × (pos 0 ≤ℤ now.inset) × (now.inset ≤ℤ pos 4);
+  rows-measure = λ now. magnitude (now.last -ℤ now.yy);
+  fast = λ now. (length now.px.old ≡ 3200) × (now.first ≤ℤ now.yy)
+    × (now.top ≤ℤ now.first) × (now.last ≤ℤ now.top +ℤ pos 10)
+    × ((now.w ≡ pos 8) ⊎ (now.w ≡ pos 10) ⊎ (now.w ≡ pos 12))
+    × (pos now.row ≡ (now.yy -ℤ now.top) *ℤ pos 320)
+    × (now.cap + 1 ≡ length now.font.now) × (now.stop < 8 * now.cap)
+    × (now.step ≤ 12) × (now.bit + now.step * magnitude (now.last -ℤ now.yy) ≡ now.stop)
+    × (pos 0 ≤ℤ now.lo) × (now.lo ≤ℤ now.x) × (now.x +ℤ pos 16 ≤ℤ now.hi) × (now.hi ≤ℤ pos 320);
+  fast-measure = λ now. magnitude (now.last -ℤ now.yy);
+  lines = λ now. (length now.px.old ≡ 3200) × (now.first ≤ℤ now.yy)
+    × (now.top ≤ℤ now.first) × (now.last ≤ℤ now.top +ℤ pos 10)
+    × ((now.w ≡ pos 8) ⊎ (now.w ≡ pos 10) ⊎ (now.w ≡ pos 12))
+    × (pos now.row ≡ (now.yy -ℤ now.top) *ℤ pos 320)
+    × (now.cap + 1 ≡ length now.font.now) × (now.stop < 8 * now.cap)
+    × (now.step ≤ 12) × (now.bit + now.step * magnitude (now.last -ℤ now.yy) ≡ now.stop);
+  lines-measure = λ now. magnitude (now.last -ℤ now.yy);
+}
+
+abbrev pub text-utf8_next {𝓁} : text-utf8_next-given {𝓁, _}
+text-utf8_next = record {
+  loop-k = λ now. (1 ≤ now.k) × (now.k ≤ now.size) × (now.size ≤ 4) × (now.at + now.size ≤ length now.s.now)
+    × (now.at < length now.s.now) × (now.value < 2 ^ 32);
+  loop-k-measure = λ now. now.size - now.k;
+}
+
+abbrev pub wave-magnitude {𝓁} : wave-magnitude-given {𝓁, _}
+wave-magnitude = record {
+  bits = λ now. (now.root + 2 * now.bit ≤ 65536) × (now.bit ≤ 32768);
+  bits-measure = λ now. now.bit;
+}
+
+abbrev pub wave-spectrum {𝓁} : wave-spectrum-given {𝓁, _}
+wave-spectrum = record {
+  window = λ now. (now.i ≤ 512) × (length now.p.old ≡ 1024);
+  window-measure = λ now. 512 - now.i;
+  reverse = λ now. (1 ≤ now.i) × (now.i ≤ 512) × (length now.p.old ≡ 1024);
+  reverse-measure = λ now. 512 - now.i;
+  pairs = λ now. (1 ≤ now.h) × (now.h ≤ 1024) × (length now.p.old ≡ 1024);
+  pairs-measure = λ now. 1024 - now.h;
+  groups = λ now. (1 ≤ now.h) × (now.h < 256) × (now.j ≤ now.h) × (now.step ≡ 8 * now.h)
+    × (length now.p.old ≡ 1024);
+  groups-measure = λ now. now.h - now.j;
+  quads = λ now. (1 ≤ now.h) × (now.h < 256) × (now.step ≡ 8 * now.h) × (now.b < 2048 + 8 * now.h)
+    × (negsuc 32766 ≤ℤ now.ca) × (now.ca ≤ℤ pos 32767) × (negsuc 32766 ≤ℤ now.sa) × (now.sa ≤ℤ pos 32767)
+    × (negsuc 32766 ≤ℤ now.cb) × (now.cb ≤ℤ pos 32767) × (negsuc 32766 ≤ℤ now.sb) × (now.sb ≤ℤ pos 32767)
+    × (length now.p.old ≡ 1024);
+  quads-measure = λ now. 2048 + 8 * now.h - now.b;
+  last = λ now. (now.lo ≤ 512) × (now.lo ≡ 2 * now.angle) × (length now.p.old ≡ 1024);
+  last-measure = λ now. 513 - now.lo;
+}
+
+abbrev pub wave-advance {𝓁} : wave-advance-given {𝓁, _}
+wave-advance = record {
+  bands = λ now. (now.band ≤ 9) × (1 ≤ now.k) × (now.k ≤ 2 ^ now.band + 1) × (now.k ≤ 512)
+    × (length now.p.old ≡ 1024)
+    × (length now.state.old ≡ 16) × (length now.wave.old ≡ 320)
+    × (pos 1 ≤ℤ now.dt) × (now.dt ≤ℤ pos 25)
+    × (pos 0 ≤ℤ now.x) × (now.x ≤ℤ pos 320)
+    × (negsuc 199 ≤ℤ now.x0) × (now.x0 ≤ℤ pos 5304)
+    × (negsuc 255 ≤ℤ now.y0) × (now.y0 ≤ℤ pos 256);
+  bands-measure = λ now. 9 - now.band;
+  bins = λ now. (now.band < 8) × (now.first ≤ now.k) × (1 ≤ now.first) × (now.end ≡ 2 * 2 ^ now.band)
+    × (now.k ≤ now.end + 1) × (now.k ≤ 512)
+    × (length now.p.old ≡ 1024)
+    × (now.energy < 2 ^ 32) × (now.moment < 2 ^ 32);
+  bins-measure = λ now. 512 - now.k;
+  columns = λ now. (pos 0 ≤ℤ now.x) × (now.x ≤ℤ pos 320) × (length now.wave.old ≡ 320)
+    × (negsuc 199 ≤ℤ now.x0) × (now.x0 ≤ℤ pos 5304) × (now.x0 <ℤ now.x1) × (now.x1 ≤ℤ pos 5304)
+    × (negsuc 255 ≤ℤ now.y0) × (now.y0 ≤ℤ pos 256) × (negsuc 255 ≤ℤ now.y1) × (now.y1 ≤ℤ pos 256);
+  columns-measure = λ now. magnitude (pos 320 -ℤ now.x);
+}
+
+abbrev pub art-contour {𝓁} : art-contour-given {𝓁, _}
+art-contour = record {
+  find = λ now. (2 * now.count ≡ length now.knots.now) × (2 ≤ now.count) × (now.k + 2 ≤ now.count) × (now.knots.now ≡ now.args.knots.now);
+  find-measure = λ now. now.count - now.k;
+}
+
+abbrev pub art-changed_rows {𝓁} : art-changed_rows-given {𝓁, _}
+art-changed_rows = record {
+  rows = λ now. (now.row ≤ now.args.rows) × (now.args.rows ≤ 64) × (320 * now.args.rows ≤ length now.args.px.now)
+    × (length now.hashes.old ≡ length now.args.hashes.old) × ((now.first ≡ 64) ⊎ ((now.first ≤ now.last) × (now.last < now.row)))
+    × (negsuc 65535 ≤ℤ now.y) × (now.y ≤ℤ pos 65536);
+  rows-measure = λ now. now.args.rows - now.row;
+}
+
+abbrev pub art-eye {𝓁} : art-eye-given {𝓁, _}
+art-eye = record {
+  columns = λ now. (now.i ≤ 116) × (length now.spans.old ≡ 348);
+  columns-measure = λ now. 116 - now.i;
+  edge = λ now. (now.j ≤ 5) × (now.a < now.b) × (now.mask < 2 ^ now.j) × (now.i < 116) × (length now.spans.old ≡ 348);
+  edge-measure = λ now. 5 - now.j;
+}
+
+abbrev pub art-row_hash {𝓁} : art-row_hash-given {𝓁, _}
+art-row_hash = record {
+  pairs = λ now. (now.i ≤ now.args.width + 1) × (now.hash < 2 ^ 32) × (now.args.from + now.args.width ≤ length now.args.px.now) × ((now.i ≤ now.args.width));
+  pairs-measure = λ now. now.args.width + 2 - now.i;
+}
+
+abbrev pub art-distances {𝓁} : art-distances-given {𝓁, _}
+art-distances = record {
+  lines = λ now. (now.y ≤ 85) × (length now.field.old ≡ 13600);
+  lines-measure = λ now. 85 - now.y;
+  columns = λ now. (now.y < 85) × (now.x ≤ 160) × (now.r ≤ 1000) × (length now.field.old ≡ 13600);
+  columns-measure = λ now. 160 - now.x;
+}
+
+abbrev pub art-boot_light {𝓁} : art-boot_light-given {𝓁, _}
+art-boot_light = record {
+  clear = λ now. (now.i ≤ 184) × (length now.light.old ≡ 184);
+  clear-measure = λ now. 184 - now.i;
+  fronts = λ now. (pos 0 ≤ℤ now.wave) × (now.wave ≤ℤ pos 4) × (now.front ≤ℤ pos 1000) × (negsuc 0 ≤ℤ now.front) × (length now.light.old ≡ 184);
+  fronts-measure = λ now. magnitude (pos 4 -ℤ now.wave);
+  ring = λ now. (pos 0 ≤ℤ now.k) × (now.k ≤ℤ pos 25) × (negsuc 200 ≤ℤ now.radius) × (now.radius ≤ℤ pos 1000) × (length now.light.old ≡ 184);
+  ring-measure = λ now. magnitude (pos 25 -ℤ now.k);
+}
+
+abbrev pub art-boot_rows {𝓁} : art-boot_rows-given {𝓁, _}
+art-boot_rows = record {
+  rows = λ now. (now.j ≤ now.args.rows) × (now.args.rows ≤ 64) × (length now.px.old ≡ 320 * now.args.rows)
+    × (length now.args.field.now ≡ 13600) × (length now.args.light.now ≡ 184);
+  rows-measure = λ now. now.args.rows - now.j;
+  columns = λ now. (now.j < now.args.rows) × (now.args.rows ≤ 64) × (now.q ≤ 40) × (now.source < 85) × (length now.px.old ≡ 320 * now.args.rows)
+    × (length now.args.field.now ≡ 13600) × (length now.args.light.now ≡ 184);
+  columns-measure = λ now. 40 - now.q;
+}
+
+abbrev pub art-wave_rows {𝓁} : art-wave_rows-given {𝓁, _}
+art-wave_rows = record {
+  columns = λ now. (now.x ≤ 320) × (length now.px.old ≡ 320 * now.args.rows) × (now.args.rows ≤ 64) × (1 ≤ now.args.rows)
+    × (length now.args.wave.now ≡ 320) × (negsuc 1100000 ≤ℤ now.last) × (now.last ≤ℤ pos 1100000)
+    × (negsuc 1100000 ≤ℤ now.base) × (now.base ≤ℤ pos 1100000)
+    × (negsuc 65535 ≤ℤ now.top) × (now.top ≤ℤ pos 65536) × (negsuc 0 ≤ℤ now.height) × (now.height ≤ℤ pos 64)
+    × (negsuc 65535 ≤ℤ now.wave_top) × (now.wave_top ≤ℤ pos 65536);
+  columns-measure = λ now. 320 - now.x;
+  rows = λ now. (now.x < 320) × (length now.px.old ≡ 320 * now.args.rows) × (now.args.rows ≤ 64) × (1 ≤ now.args.rows)
+    × (now.top ≤ℤ now.y) × (now.y ≤ℤ pos 125001) × (now.stop ≤ℤ now.top +ℤ pos now.args.rows -ℤ pos 1) × (now.stop ≤ℤ pos 125000)
+    × (negsuc 1100000 ≤ℤ now.lo) × (now.hi ≤ℤ pos 1100000) × (now.lo ≤ℤ now.hi)
+    × (length now.args.wave.now ≡ 320) × (negsuc 1100000 ≤ℤ now.last) × (now.last ≤ℤ pos 1100000)
+    × (negsuc 1100000 ≤ℤ now.base) × (now.base ≤ℤ pos 1100000)
+    × (negsuc 65535 ≤ℤ now.top) × (now.top ≤ℤ pos 65536);
+  rows-measure = λ now. magnitude (pos 125001 -ℤ now.y);
+}

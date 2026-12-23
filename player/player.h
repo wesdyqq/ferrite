@@ -14,6 +14,7 @@ extern const char *const language_names[UI_LANGS];
 extern const char *const language_codes[UI_LANGS];
 bool load_language(unsigned id);
 const uint16_t *language_glyph(unsigned cp);
+const uint16_t *language_atlas(size_t *count);
 enum Command {
     NONE, BLANK, SHUTDOWN, BACK, MAIN_MENU, OPEN, PAUSE, VOLUME_MENU,
     LOUDER, QUIETER, NEXT, PREVIOUS, REWIND, FORWARD, UP, DOWN, MODE, STAR, CLOSE_VOLUME

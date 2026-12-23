@@ -6,7 +6,7 @@
 <h1 align="center">Ferrite</h1>
 <p align="center">
   Folder-first music firmware for the <strong>SNOWSKY Echo Mini · 8 GB</strong><br>
-  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.5.0"><strong>Download 0.5.0</strong></a> ·
+  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.6.0-re-rendering"><strong>Download 0.6.0-re:rendering</strong></a> ·
   <a href="docs/INSTALL.md">Installation &amp; recovery</a> ·
   <a href="#controls">Controls</a> ·
   <a href="docs/BUILD.md">Build from source</a> ·
@@ -16,13 +16,13 @@
 Open a folder, choose a track and press Play. Ferrite reads the internal drive or microSD directly, in filesystem order. There’s no library scan to wait for. On the next boot, your last track opens paused at the saved position.
 
 > [!IMPORTANT]
-> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.5.0 has been tested in SDL and EchoEmu. USB DAC and Bluetooth audio still need physical testing.
+> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.6.0 has been tested in SDL and EchoEmu. USB DAC and Bluetooth audio still need physical testing.
 
 ## Now playing
 
 <p align="center">
-  <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.5.0/board-wave.mp4"><img src="docs/media/board-wave.gif" width="640" alt="A single white curve reacts to bass, midrange and treble"></a><br>
-  <sub>EchoEmu · ARM display capture · <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.5.0/board-wave.mp4">Watch with I²S audio</a></sub>
+  <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.6.0-re-rendering/board-wave.mp4"><img src="docs/media/board-wave.gif" width="640" alt="A single white curve reacts to bass, midrange and treble"></a><br>
+  <sub>EchoEmu · ARM display capture · <a href="https://github.com/wesdyqq/ferrite/releases/download/v0.6.0-re-rendering/board-wave.mp4">Watch with I²S audio</a></sub>
 </p>
 
 Choose **Album cover** for embedded artwork or a local `cover.jpg` / `cover.png`. Playback starts first. Skip a track and Ferrite cancels the previous image job. In **Visualizer** mode, eight frequency bands bend a single line from bass on the left to treble on the right. Pause freezes it; silence brings it back to center.
@@ -35,9 +35,9 @@ Choose **Album cover** for embedded artwork or a local `cover.jpg` / `cover.png`
 | Display | 320 × 170 RGB565 · adjustable brightness · 15 s, 30 s, 1 min, 2 min or always on |
 | Storage | USB mass storage · settings, favorites and resume position in `/.ferrite/` on the internal drive |
 
-### Connections in 0.5.0
+### Connections in 0.6.0
 
-**USB:** when a host is detected, select **File transfer**, **USB DAC** or **Charge only** with − / + and confirm with Play. Back or a 30-second timeout selects charging. A charger without a data host needs no selection. In DAC mode, select the player as your sound output (44.1/48 kHz, 16/24-bit). Use − / + for the separate DAC volume, Play for pause/resume, Menu for next, Back for previous, and hold Back to exit.
+**USB:** when a host is detected, select **File transfer**, **USB DAC** or **Charge only** with − / + and confirm with Play. Back or a 30-second timeout selects charging. A charger without a data host needs no selection. In DAC mode, select **Ferrite** as your sound output (44.1/48 kHz, 16/24-bit). Use − / + for the separate DAC volume, Play for pause/resume, Menu for next, Back for previous, and hold Back to exit.
 
 **Settings → Bluetooth:** unplug wired headphones, turn Bluetooth on and put your headphones in pairing mode. Select **Find headphones**, then the device with Play. `+` marks a new device, `-` a remembered one, and `*` the current connection.
 
@@ -82,7 +82,7 @@ The first volume tap leaves the level unchanged. The panel closes after three se
 | [`tools/`](tools) | MIR-to-LLVM translation, language packs and font generation |
 | [`CMakeLists.txt`](CMakeLists.txt) | Integration with the pinned EchoPod engine and image packer |
 
-The ARM build draws in strips instead of keeping a full framebuffer. It skips visualizer updates when less than 35 ms of PCM remains. See the [build guide](docs/BUILD.md), [architecture notes](docs/ARCHITECTURE.md) and [0.5.0 emulator report](https://github.com/wesdyqq/ferrite/releases/download/v0.5.0/board-report.txt).
+The ARM build draws in strips instead of keeping a full framebuffer. It skips visualizer updates when less than 35 ms of PCM remains. See the [build guide](docs/BUILD.md), [architecture notes](docs/ARCHITECTURE.md) and [0.6.0 emulator report](https://github.com/wesdyqq/ferrite/releases/download/v0.6.0-re-rendering/board-report.txt).
 
 ## Credits & license
 

@@ -1,0 +1,38 @@
+-- Products of bounded integers, which linear arithmetic can't bound by itself.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from std.Logic use inl, inr
+from RattleIntegers.Integer use magnitude, negsuc, pos, positive_part, negative_part, ℤ, ◌*ℤ◌, ◌≤ℤ◌
+from RattleIntegers.Proofs.Integer use integers, positive_part-mul, negative_part-mul
+from native.Nat use mul-le-mul
+from std.Path use ◌≡◌
+
+-- If |a| ≤ A and |b| ≤ B then |a b| ≤ A B, stated through the parts that omega reads.
+pub product_bound : (a b : ℤ) (A B : ℕ)
+    → positive_part a ≤ A → negative_part a ≤ A
+    → positive_part b ≤ B → negative_part b ≤ B
+    → (positive_part (a *ℤ b) ≤ A * B) × (negative_part (a *ℤ b) ≤ A * B)
+product_bound (pos m) (pos n) A B pa na pb nb =
+    let k = mul-le-mul pa pb in (omega (positive_part-mul (pos m) (pos n)), omega (negative_part-mul (pos m) (pos n)))
+product_bound (pos m) (negsuc n) A B pa na pb nb =
+    let k = mul-le-mul pa nb in (omega (positive_part-mul (pos m) (negsuc n)), omega (negative_part-mul (pos m) (negsuc n)))
+product_bound (negsuc m) (pos n) A B pa na pb nb =
+    let k = mul-le-mul na pb in (omega (positive_part-mul (negsuc m) (pos n)), omega (negative_part-mul (negsuc m) (pos n)))
+product_bound (negsuc m) (negsuc n) A B pa na pb nb =
+    let k = mul-le-mul na nb in (omega (positive_part-mul (negsuc m) (negsuc n)), omega (negative_part-mul (negsuc m) (negsuc n)))
+
+-- The form that goals use: two intervals symmetric up to one.
+pub product_within : (a b : ℤ) (A B : ℕ)
+    → negsuc A ≤ℤ a × a ≤ℤ pos (suc A) → negsuc B ≤ℤ b × b ≤ℤ pos (suc B)
+    → negsuc (suc A * suc B) ≤ℤ a *ℤ b × a *ℤ b ≤ℤ pos (suc A * suc B)
+product_within a b A B ha hb =
+    let p = product_bound a b (suc A) (suc B) (omega (ha, integers)) (omega (ha, integers)) (omega (hb, integers)) (omega (hb, integers)) in
+    (omega (p, integers), omega (p, integers))
+
+-- A signed number times one in 0..=B.
+pub product_scaled : (a b : ℤ) (A B : ℕ)
+    → negsuc A ≤ℤ a × a ≤ℤ pos (suc A) → pos 0 ≤ℤ b × b ≤ℤ pos B
+    → negsuc (suc A * B) ≤ℤ a *ℤ b × a *ℤ b ≤ℤ pos (suc A * B)
+product_scaled a b A B ha hb =
+    let p = product_bound a b (suc A) B (omega (ha, integers)) (omega (ha, integers)) (omega (hb, integers)) (omega (hb, integers)) in
+    (omega (p, integers), omega (p, integers))

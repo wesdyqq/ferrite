@@ -1,4 +1,4 @@
-# Installing Ferrite 0.5.0 · FRT050
+# Installing Ferrite 0.6.0-re:rendering · FRT060
 
 **SNOWSKY Echo Mini 8 GB only.** Do not rename the image or use it on the 512 MB model. This is experimental community firmware. A failed flash can require Mask ROM recovery and erase your data.
 
@@ -6,21 +6,21 @@
 
 1. Back up your files, charge the player, and have a working USB data cable ready.
 2. Obtain the official **8 GB** stock firmware separately. Read [Recovery](#recovery) first. If you cannot recover the player, postpone the update.
-3. Download `HIFIEC90.IMG` from [v0.5.0](https://github.com/wesdyqq/ferrite/releases/tag/v0.5.0). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
+3. Download `HIFIEC90.IMG` from [v0.6.0-re:rendering](https://github.com/wesdyqq/ferrite/releases/tag/v0.6.0-re-rendering). Check the file on the computer and again after copying. Use `sha256sum HIFIEC90.IMG` on Linux or `Get-FileHash .\HIFIEC90.IMG` in PowerShell.
 
 Expected SHA-256 for the 5,242,884-byte image:
 
 ```text
-4321acbc237611883a8642e7236ed52a65f16039bcda8a43495820d58e35a272
+a29fff167264c2fbda63f4abb7d9e9db5081f280e4b3a5202bee3c4cf3d19cc8
 ```
 
-## Updating from Ferrite 0.4.0
+## Updating from Ferrite 0.5.0
 
-Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.4.0) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
+Keep a copy of [the previous release](https://github.com/wesdyqq/ferrite/releases/tag/v0.5.0) on your computer. Connect the running player, remove old updates from the internal drive, then copy and verify the new `HIFIEC90.IMG`. Eject **all** player drives on the computer, including microSD, but leave the cable connected. The installed version checks the update after the USB session ends. Wait for the success message before unplugging. Never reset or power off during a write.
 
 After success, unplug, hold Power for two seconds and release.
 
-On battery, hold Power until the waves appear (at least one second after firmware startup). Check **Настройки → Ferrite Fetch** for `0.5.0` and `FRT050`. To change language, select **Настройки → Язык / Language**, choose English and press Play. To roll back, choose **Перенос файлов / File transfer** at the USB prompt and repeat with the verified 0.4.0 image.
+On battery, hold Power until the waves appear (at least one second after firmware startup). Check **Настройки → Ferrite Fetch** for `0.6.0` and `FRT060`. To change language, select **Настройки → Язык / Language**, choose English and press Play. To roll back, choose **Перенос файлов / File transfer** at the USB prompt and repeat with the verified 0.5.0 image.
 
 ## Installing from stock FiiO
 

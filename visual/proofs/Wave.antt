@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Wave ⦃this_target : ThisTarget⦄ where
+
+from Rattle.visual.crate.needs use wave-twiddle-returns-goal, wave-scaled_rise-returns-goal, motion-weight-returns-goal, art-interpolate-returns-goal
+from Rattle.visual.crate.proofs.Bounds use product_scaled, product_within
+
+pub wave-twiddle-returns {𝓁} : wave-twiddle-returns-goal {𝓁}
+wave-twiddle-returns known =
+    let p = product_within known.args.c known.args.v 32766 32767 (known.requires.0, omega known.requires.1) (known.requires.2, known.requires.3) in
+    (omega p.0, omega p.1)
+
+pub wave-scaled_rise-returns {𝓁} : wave-scaled_rise-returns-goal {𝓁}
+wave-scaled_rise-returns known =
+    let p = product_scaled known.args.rise known.args.w 511 3072 (known.requires.0, known.requires.1) (known.requires.2, known.requires.3) in
+    (omega p.0, omega p.1)
+
+pub motion-weight-returns {𝓁} : motion-weight-returns-goal {𝓁}
+motion-weight-returns known =
+    let p = product_scaled known.args.v known.args.w 99999 256 (known.requires.0, known.requires.1) (known.requires.2, known.requires.3) in
+    (omega p.0, omega p.1)
+
+pub art-interpolate-returns {𝓁} : art-interpolate-returns-goal {𝓁}
+art-interpolate-returns known =
+    let p = product_within known.args.rise known.args.run 999 999 (known.requires.0, known.requires.1) (known.requires.2, known.requires.3) in
+    (omega p.0, omega p.1)
+

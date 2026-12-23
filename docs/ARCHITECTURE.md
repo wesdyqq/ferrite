@@ -1,4 +1,4 @@
-# Ferrite 0.5.0 · FRT050
+# Ferrite 0.6.0-re:rendering · FRT060
 
 ## Two targets, one player
 
@@ -10,7 +10,15 @@ The C layer owns hardware calls and state. EchoPod builds with `ECHO_ENGINE_ONLY
 
 The [player](../player/app.c) calls `hal_audio_play()` before reading tags. The [artwork worker](../player/media.c) yields during JPEG, PNG and inflate work. It has a 69 KiB arena and a 9 KiB stack on the application processor. The other core retains its audio memory. Switching tracks discards stale work. A 112 × 112 [grid](../player/grid.c) keeps image decoding independent of full source dimensions.
 
-The [renderer](../player/display.c) groups 320 × 10 strips into 40-row transfers and compares row hashes. Its 25,600-byte output buffer is shared with visualizer updates. The [visualizer](../player/wave.c) uses a 512-sample integer FFT, both stereo channels, eight bands and cubic interpolation. It targets 60 updates per second; that is not a measured physical panel rate.
+The [renderer](../player/display.c) groups 320 × 10 strips into 40-row transfers and compares row hashes. Its 25,600-byte output buffer is shared with visualizer updates. The visualizer uses a 512-sample integer FFT, both stereo channels, eight bands and cubic interpolation. It targets 60 updates per second; that is not a measured physical panel rate.
+
+## The visual subsystem in Rattle
+
+The pixel work lives in the Rattle crate [`visual/`](../visual/src/lib.rt): rectangle fills and XOR, glyph rasterizing, UTF-8, the Japanese atlas lookup, label widths and text, the FFT with band smoothing and the curve, the curve's rows, marquee timing, smoothstep, the EQ spline, the boot screen's distance field, waves and eye, string hashes and the row-hash frame diff. `player/display.c` keeps the screen layout, HAL calls, i18n strings and EchoPod's fallback font; a glyph that no atlas has is returned through `pending[]` and drawn by the engine's `text_draw`. [`player/visual.h`](../player/visual.h) declares the C ABI: each slice is a `(pointer, length)` pair and each export, listed in [`visual/EXPORTS`](../visual/EXPORTS), is named `rt_NAME`.
+
+`make visual-proof` (Bazel, `cd visual && bazel build //:visual`) checks every contract with AnTT for a 32-bit `usize`, the Cortex-M3's: array bounds, the absence of overflow in strict arithmetic, termination of every loop, the contracts of each function, and `fill_span`'s functional contract (exactly the span changes). Nonlinear bounds are lemmas in [`visual/proofs/Bounds.antt`](../visual/proofs/Bounds.antt). Where C relied on two's-complement `unsigned` or `int16` truncation, the Rattle code says so with `wrapping_*` and `as`, so it matches C bit for bit.
+
+What the proof does not cover: equivalence with the C it replaced, beyond those contracts, rests on tests; and the step from MIR to machine code is trusted. [`tools/mir2llvm.py`](../tools/mir2llvm.py) translates MIR to LLVM IR, refusing anything it does not support, mapping strict operations to `nsw`/`nuw` and marking functions `"no-builtins"`, since the board has no libc; LLVM then emits Thumb‑2. To check that step, `make visual-check` compares the host object with Ferrite 0.5.0's C on 2.2 million cases, and [`visual/bench/cycles.py`](../visual/bench/cycles.py) runs the ARM object and the C side by side in Unicorn, comparing every output byte and counting instructions.
 
 ## Persistent state
 
@@ -28,12 +36,14 @@ The [radio controller](../player/bluetooth.c) snapshots up to six scan results b
 
 ## Build measurements
 
-| FRT050 | Bytes |
+Remaining `DATA_RAM` was measured on FRT060; the other rows are from FRT050 and were not re-measured.
+
+| FRT060 | Bytes |
 |---|---:|
 | AP code | 147,508 / 157,292 |
 | AP `.data` + `.bss` | 190,500 |
 | AP `.noinit` | 79,960 |
-| Remaining `DATA_RAM` | 24,448 |
+| Remaining `DATA_RAM` | 24,456 |
 | Playback `HIGH_RAM` | 66,652 / 72,192 |
 | USB overlay with `.bss` | 63,348 / 72,192 |
 | Resident tables | 13,140 / 18,432 |

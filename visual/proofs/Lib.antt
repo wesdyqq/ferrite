@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_set_same, at_bound
+from Rattle.visual.crate.proofs.Bounds use product_within
+from native.List use lengths, elements
+
+pub mod Bounds
+pub mod Wave
+
+pub ruleset default_tactic = (auto, at_set_same, at_set_other, at_bound, lengths)

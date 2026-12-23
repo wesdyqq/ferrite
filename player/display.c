@@ -8,6 +8,7 @@
 #include "hal/clock.h"
 #include "hal/system.h"
 #include "mono.inc"
+#include "visual.h"
 #include <string.h>
 
 enum {
@@ -25,90 +26,61 @@ static Color stage[320 * BATCH_ROWS]
 #endif
     ;
 _Static_assert(WAVE_WIDTH == 320 && BATCH_ROWS >= WAVE_H && BATCH_ROWS >= 30, "LCD scratch");
+// Every pixel below is drawn by visual/src (Rattle). This file lays out the screens.
 static Color *pixels;
-static FrameDiff diff;
 static uint32_t rows[170];
-static const uint8_t bayer[4][4] = {
-    {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}
-};
 
-void invalidate_panel(void) { frame_diff_init(&diff, rows, 170); }
+void invalidate_panel(void) { for (int y = 0; y < 170; ++y) rows[y] = 0; }
 
 static void box(Canvas *c, int x, int y, int w, int h, Color fill)
 {
-    canvas_fill_rect(c, (Rect){x, y, w, h}, fill);
+    rt_fill_rect(c->pixels, 320*STRIP, c->bounds.y, STRIP, x, y, w, h, fill);
 }
 
-static int glyph(unsigned cp)
+static bool strip_changed(Canvas *c, Rect *changed)
 {
-    if (cp >= 32 && cp <= 126) return cp-32;
-    if (cp >= 0x410 && cp <= 0x44f) return 95+cp-0x410;
-    switch (cp) {
-    case 0x401: return 159;
-    case 0x451: return 160;
-    case 0x2026: return 161;
-    case 0xb1: return 162;
-    case 0x2013: case 0x2014: return 163;
-    default: break;
-    }
-    static const uint8_t latin[]={196,214,220,223,228,246,252,193,201,205,211,218,209,225,233,237,243,250,241};
-    if (cp<256) for (unsigned i=0;i<sizeof latin;++i)
-        if (latin[i]==cp) return 164+i;
-    return -1;
+    uint32_t span = rt_changed_rows(rows, 170, c->bounds.y, c->pixels, 320*STRIP, STRIP);
+    if (!span) return false;
+    *changed = (Rect){0, c->bounds.y + (int)(span >> 16), 320, (int)(span & 0xffff)};
+    return true;
 }
 
 static int scroll_x;
 static bool scrolling;
+
+static size_t text_len(const char *s)
+{
+    size_t n = 0;
+    while (s[n]) ++n;
+    return n;
+}
+
+static int utf8_put(char *out, uint32_t cp)
+{
+    if (cp < 0x80) { out[0] = cp; return 1; }
+    if (cp < 0x800) { out[0] = 0xc0 | cp >> 6; out[1] = 0x80 | (cp & 63); return 2; }
+    if (cp < 0x10000) { out[0] = 0xe0 | cp >> 12; out[1] = 0x80 | (cp >> 6 & 63); out[2] = 0x80 | (cp & 63); return 3; }
+    out[0] = 0xf0 | cp >> 18; out[1] = 0x80 | (cp >> 12 & 63); out[2] = 0x80 | (cp >> 6 & 63); out[3] = 0x80 | (cp & 63);
+    return 4;
+}
+
 static void text(Canvas *c, int x, int y, int end, int w, Color color, const char *s)
 {
-    // board_resident_load zeroes the table if the eMMC read fails.
-    if (w==12 && !*(const volatile uint8_t *)&mono12[sizeof mono12-1]) w=10;
-    int h = w*2, top = c->bounds.y;
-    if (top >= y+h || top+STRIP <= y) return;
-    const uint8_t *font = w == 8 ? mono8 : w == 10 ? mono10 : mono12;
-    int left = x;
-    x -= scroll_x;
-    while (*s && x < end) {
-        const char *start = s;
-        unsigned cp = utf8_next(&s);
-        int index = glyph(cp);
-        int advance=index<0 ? 16 : w;
-        if (!scrolling && x+advance+(*s ? w : 0)>end) {
-            index=161;
-            advance=w;
-            s="";
-        }
-        if (x+advance<=left) { x+=advance; continue; }
-        const uint16_t *jp=index<0 ? language_glyph(cp) : NULL;
-        if (index < 0 && cp >= 128 && !jp) {
-            // Keep the engine's international glyph packs for non-atlas tags.
-            char single[5] = {0};
-            for (int i = 0; i < 4 && start+i < s; ++i) single[i] = start[i];
-            Canvas clipped = canvas_clipped(c, (Rect){left,y,end-left,h});
-            text_draw(&clipped, (TextStyle){&FONT_INTER_REGULAR_16, color},
-                      (Point){x, y+h/2+6}, single);
-            x += advance;
-            continue;
-        }
-        if (index < 0) index = '?'-32;
-        int inset=jp ? (h-16)/2 : 0;
-        for (int yy = y > top ? y : top; yy < y+h && yy < top+STRIP; ++yy) {
-            if (jp && (yy<y+inset || yy>=y+inset+16)) continue;
-            unsigned bits;
-            if (jp) bits=jp[yy-y-inset];
-            else {
-                unsigned bit=(index*h+yy-y)*w;
-                const uint8_t *p=font+(bit>>3);
-                bits=((p[0] | p[1]<<8) >> (bit&7)) & ((1u<<w)-1);
-            }
-            Color *p = pixels+(yy-top)*320;
-            while (bits) {
-                int px = x+__builtin_ctz(bits);
-                if (px >= left && px < end) p[px] = color;
-                bits &= bits-1;
-            }
-        }
-        x += advance;
+    size_t atlas_len;
+    const uint16_t *atlas = language_atlas(&atlas_len);
+    uint32_t pending[128];
+    uint32_t found = rt_text(c->pixels, 320*STRIP, c->bounds.y, x, y, end, w, color,
+                             (const uint8_t *)s, text_len(s), mono8, sizeof mono8, mono10, sizeof mono10,
+                             mono12, sizeof mono12, atlas, atlas_len, scroll_x, scrolling,
+                             pending, 128);
+    // Glyphs that neither atlas has come from EchoPod's international faces.
+    int h = (w == 12 && mono12[sizeof mono12-1] ? 12 : w == 12 ? 10 : w) * 2;
+    for (uint32_t i = 0; i < found; ++i) {
+        char single[5] = {0};
+        utf8_put(single, pending[2*i]);
+        Canvas clipped = canvas_clipped(c, (Rect){x, y, end-x, h});
+        text_draw(&clipped, (TextStyle){&FONT_INTER_REGULAR_16, color},
+                  (Point){(int)pending[2*i+1] - 1048576, y+h/2+6}, single);
     }
 }
 
@@ -122,27 +94,12 @@ static unsigned line_count;
 static uint32_t render_age;
 void clear_scroll(void) { line_count = 0; }
 
-// 24 px/s with a half-second quadratic ramp at each edge, and a
-// reading pause at both ends. Drive position by time, not frame count.
-static int offset_at(int distance, uint32_t age)
-{
-    unsigned ramp = distance < 12 ? distance*40 : 500;
-    unsigned duration = distance*1000/24+ramp;
-    unsigned half = duration+1250;
-    unsigned t = age%(2*half);
-    bool reverse = t>=half;
-    if (reverse) t-=half;
-    t = t<1250 ? 0 : t-1250;
-    if (t > duration/2) { t = duration-t; reverse = !reverse; }
-    unsigned pos = t < ramp ? 12*t*t/(1000*ramp) : 24*(t-ramp/2)/1000;
-    return reverse ? distance-(int)pos : (int)pos;
-}
+// 24 px/s with a half-second quadratic ramp at each edge, and a reading pause.
+static int offset_at(int distance, uint32_t age) { return rt_marquee_offset(distance, age); }
 
 static int label_width(const char *s,int w)
 {
-    int width=0;
-    for (const char *p=s; *p;) width += glyph(utf8_next(&p))<0 ? 16 : w;
-    return width;
+    return rt_label_width((const uint8_t *)s, text_len(s), w);
 }
 
 static void marquee(Canvas *c,int x,int y,int end,int w,Color ink,Color bg,const char *s)
@@ -182,7 +139,7 @@ void draw_scroll(const View *v,uint32_t now)
         for (int j=0; j<height; j+=STRIP) {
             pixels=stage+320*j;
             Canvas c=canvas_make(pixels,(Rect){0,l->y+j,320,STRIP});
-            canvas_clear(&c,l->bg);
+            box(&c,0,l->y+j,320,STRIP,l->bg);
             text(&c,l->x,l->y,l->end,l->w,l->ink,l->s);
         }
         scroll_x=0;
@@ -322,9 +279,9 @@ static void position_list(const View *v,uint32_t now)
         slide.moving=age<SLIDE_MS;
         int t=slide.moving ? (int)age*256/SLIDE_MS : 256;
         // Same smoothstep as the EQ spline. Retarget from the last LCD frame.
-        int m=t*t*(768-2*t)>>16;
-        slide.bar=(slide.from*(256-m)+target*m+128)>>8;
-        slide.shift=(slide.offset*(256-m)+128)>>8;
+        int m=rt_smoothstep(t);
+        slide.bar=rt_mix(slide.from,target,m);
+        slide.shift=rt_mix(slide.offset,0,m);
     }
 }
 
@@ -380,9 +337,7 @@ static void list_rows(Canvas *c,const View *v)
         if (top==30) box(c,0,30,320,first-30,BLACK);
         if (top==140) box(c,0,143,320,7,BLACK);
         // Invert the actual pixels: glyphs stay legible across both edges.
-        for (int y=top; y<top+STRIP; ++y)
-            if (y>=first+slide.bar && y<first+slide.bar+height)
-                for (int x=8;x<312;++x) pixels[(y-top)*320+x]^=WHITE;
+        rt_xor_rect(c->pixels,320*STRIP,top,STRIP,8,first+slide.bar,304,height,WHITE);
         if (!slide.moving && line_count && lines[line_count-1].y>=first) {
             lines[line_count-1].ink=BLACK;
             lines[line_count-1].bg=WHITE;
@@ -405,28 +360,10 @@ static void trace(void)
     advance_wave(pcm,hal_clock_milliseconds());
 }
 
-static Color gray(int coverage)
-{
-    unsigned n=coverage*31/16;
-    return (n<<11) | (n<<6) | n;
-}
-
 // Identical rasterization for an individual strip or a live LCD transfer.
 static void wave_rows(Color *dst,int top,int height)
 {
-    if (top>=WAVE_TOP+WAVE_H || top+height<=WAVE_TOP) return;
-    const int base=(WAVE_TOP+WAVE_H/2)*16;
-    int last=base-wave[0];
-    for (int x=0; x<WAVE_WIDTH; ++x) {
-        int now=base-wave[x];
-        int lo=now<last ? now : last, hi=now>last ? now : last;
-        for (int y=lo/16; y<=(hi+15)/16; ++y) {
-            if (y<top || y>=top+height) continue;
-            int gap=y*16<lo ? lo-y*16 : y*16>hi ? y*16-hi : 0;
-            dst[(y-top)*WAVE_WIDTH+x]=gap ? gray(16-gap) : WHITE;
-        }
-        last=now;
-    }
+    rt_wave_rows(dst,(size_t)320*height,top,height,wave,WAVE_WIDTH,WAVE_TOP,WAVE_H);
 }
 
 void draw_scope(void)
@@ -466,27 +403,17 @@ static void elapsed_text(char *p,unsigned secs)
 }
 
 // Hand-drawn contours on a 348 x 192 grid, sampled at LCD resolution.
-typedef struct Knot { uint16_t x,y; } Knot;
-static int contour(const Knot *k,int x)
-{
-    while (x>k[1].x) ++k;
-    return k[0].y+((int)k[1].y-k[0].y)*(x-k[0].x)/(k[1].x-k[0].x);
-}
 static void eye(Canvas *c,int left,int top)
 {
-    static const Knot upper[]={{0,174},{93,45},{94,67},{99,88},{108,105},{122,119},
-        {140,128},{158,132},{181,131},{206,126},{232,118},{257,107},{282,93},
-        {306,74},{323,54},{336,32},{348,0}};
-    static const Knot lower[]={{0,174},{22,162},{47,151},{66,146},{83,144},{99,147},
-        {112,154},{121,165},{126,177},{128,192},{159,172},{185,158},{208,148},
-        {226,143},{242,142},{255,146},{265,156},{272,171},{275,192},{292,162},
-        {309,122},{326,72},{348,0}};
+    if (c->bounds.y >= top+64 || c->bounds.y+STRIP <= top) return;
+    uint8_t spans[3*116];
+    rt_eye(spans,3*116);
     for (int i=0; i<116; ++i) {
-        int x=i*3+1, a=contour(upper,x)/3, b=contour(lower,x)/3;
+        int a=spans[3*i], b=spans[3*i+1];
         if (b<=a) continue;
         box(c,left+i,top+a,1,b-a,WHITE);
-        for (int j=0; j<5 && j<b-a-1; ++j)
-            if (bayer[(b-j)&3][i&3] < 9-2*j) box(c,left+i,top+b-j-1,1,1,BLACK);
+        for (int j=0; j<5; ++j)
+            if (spans[3*i+2]>>j&1) box(c,left+i,top+b-j-1,1,1,BLACK);
     }
 }
 
@@ -601,7 +528,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.5.0"); break;
+        case 0: append(p,"Ferrite 0.6.0"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -629,7 +556,7 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT050");
+            append(p,"  FRT060");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }
@@ -650,9 +577,7 @@ static void equalizer(Canvas *c,const View *v)
             int a=ZERO-gains[i]*3, b=ZERO-gains[i+1]*3;
             if (c->bounds.y>=(a>b?a:b)+2 || c->bounds.y+STRIP<(a<b?a:b)) continue;
             for (int j=0; j<STEP; ++j) {
-                int t=j*j*(3*STEP-2*j)*256/(STEP*STEP*STEP);
-                int y=(a*(256-t)+b*t+128)/256;
-                box(c,LEFT+i*STEP+j,y,1,2,WHITE);
+                box(c,LEFT+i*STEP+j,rt_spline(a,b,j,STEP),1,2,WHITE);
             }
         }
         for (int i=0; i<BANDS; ++i) {
@@ -718,7 +643,7 @@ static void options(Canvas *c,const View *v)
 static void flush(Canvas *c)
 {
     Rect changed;
-    if (frame_diff_changed(&diff, c->bounds, pixels, &changed))
+    if (strip_changed(c, &changed))
         hal_display_write(0, changed.y, 320, changed.height, pixels+320*(changed.y-c->bounds.y));
 }
 
@@ -738,13 +663,13 @@ void draw_view(const View *v)
     for (int y = 0; y < 170; y += STRIP) {
         pixels=stage+320*(y%BATCH_ROWS);
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
-        canvas_clear(&c, track && has_art() && !v->volume_menu ? media.color : BLACK);
+        box(&c, 0, y, 320, STRIP, track && has_art() && !v->volume_menu ? media.color : BLACK);
         if (v->screen!=FETCH) battery(&c, v);
         if (list) list_rows(&c,v);
         else if (v->volume_menu || v->screen>SETTINGS) options(&c,v);
         else if (track) playing(&c, v);
         Rect r;
-        if (frame_diff_changed(&diff,c.bounds,pixels,&r)) {
+        if (strip_changed(&c,&r)) {
             if (start<0) start=r.y;
             end=r.y+r.height;
         }
@@ -767,7 +692,7 @@ void draw_usb(unsigned selected)
     invalidate_panel();
     for (int y=0;y<170;y+=STRIP) {
         Canvas c=canvas_make(pixels,(Rect){0,y,320,STRIP});
-        canvas_clear(&c,BLACK);
+        box(&c, 0, y, 320, STRIP, BLACK);
         list_rows(&c,&prompt);
         hal_audio_service();
         flush(&c);
@@ -799,7 +724,7 @@ void draw_message(const char *title, const char *message)
     invalidate_panel();
     for (int y = 0; y < 170; y += STRIP) {
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
-        canvas_clear(&c, BLACK);
+        box(&c, 0, y, 320, STRIP, BLACK);
         if (dac) {
             text(&c,10,2,310,12,WHITE,title);
             box(&c,10,29,300,1,LINE);
@@ -819,16 +744,7 @@ void draw_message(const char *title, const char *message)
 
 // On cold start there is no artwork yet. Reuse its memory for a quadrant
 // of the distance field, built by walking the integer circle boundaries.
-static void distances(uint8_t *field)
-{
-    for (int y = 0; y < 85; ++y) {
-        int r = y;
-        for (int x = 0; x < 160; ++x) {
-            if ((r+1)*(r+1) <= x*x+y*y) ++r;
-            field[y*160+x] = r;
-        }
-    }
-}
+static void distances(uint8_t *field) { rt_distances(field, 85*160); }
 
 static char boot_log[4][32];
 
@@ -860,24 +776,11 @@ void draw_boot(uint32_t age)
     pixels=stage;
     uint8_t *field = (uint8_t *)media.art;
     if (!age) distances(field);
-    uint8_t light[184] = {0};
-    int front = 18+age*230/BOOT_MS;
-    for (int i = 0; i < 4; ++i) {
-        int radius = front-i*37;
-        for (int k = 0; k < 25; ++k)
-            if (radius-k >= 0 && radius-k < 184) light[radius-k] = k < 2 ? 16 : 1+(24-k)*(24-k)/35;
-    }
+    uint8_t light[184];
+    rt_boot_light(light, sizeof light, age, BOOT_MS);
     for (int y = 0; y < 170; y += STRIP) {
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
-        for (int j = y; j < y+STRIP; ++j) {
-            uint8_t *row = field+(j < 85 ? 84-j : j-85)*160;
-            Color *dst = pixels+(j-y)*320;
-            for (int x = 0; x < 160; ++x) {
-                unsigned value = light[row[x]];
-                dst[160+x] = value > bayer[j&3][x&3] ? WHITE : BLACK;
-                dst[159-x] = value > bayer[j&3][3-(x&3)] ? WHITE : BLACK;
-            }
-        }
+        rt_boot_rows(pixels, 320*STRIP, y, STRIP, field, 85*160, light, sizeof light);
         box(&c, 6, 6, 96, 26, BLACK);
         text(&c, 10, 7, 103, 12, WHITE, "Ferrite");
         for (unsigned i = 0; i < 4 && age >= i*100; ++i) {
@@ -897,7 +800,7 @@ void draw_halt(uint32_t age)
     int span = 150-(int)age*150/HALT_MS;
     for (int y = 0; y < 170; y += STRIP) {
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
-        canvas_clear(&c, BLACK);
+        box(&c, 0, y, 320, STRIP, BLACK);
         box(&c, 160-span, 95, span*2, 1, WHITE);
         if (span > 42) text(&c, 160-span, 68, 160+span, 10, WHITE, "> halt");
         box(&c, span > 42 ? 225-span : 155, 70, 9, 16, WHITE);

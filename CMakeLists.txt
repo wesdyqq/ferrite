@@ -4,7 +4,7 @@ set(ECHO_BOARD "echo-mini" CACHE STRING "" FORCE)
 set(ECHO_ENGINE_ONLY ON CACHE BOOL "")
 set(ECHO_INTERFACE ferrite CACHE STRING "")
 set(ECHO_RELEASE ON CACHE BOOL "")
-set(ECHO_FIRMWARE_VERSION "0.5.0" CACHE STRING "" FORCE)
+set(ECHO_FIRMWARE_VERSION "0.6.0" CACHE STRING "" FORCE)
 option(FERRITE_MOTION "Enable terminal animations and live waveform" ON)
 set(ECHO_BUILD_DEVICE ${CMAKE_CROSSCOMPILING} CACHE BOOL "")
 if(CMAKE_CROSSCOMPILING)
@@ -56,7 +56,8 @@ function(ferrite_packs var)
     set(${var} "${items}" PARENT_SCOPE)
 endfunction()
 add_library(ferrite STATIC player/app.c player/display.c player/media.c player/state.c
-    player/keys.c player/wave.c player/language.c player/bluetooth.c player/usb.c build/player-${arch}.o)
+    player/keys.c player/wave.c player/language.c player/bluetooth.c player/usb.c build/player-${arch}.o
+    build/visual-${arch}.o)
 target_link_libraries(ferrite PUBLIC echo_engine echo_fonts PRIVATE echo_compact echo_library_scan)
 target_include_directories(ferrite PRIVATE .deps/echopod/src/library)
 target_compile_definitions(ferrite PRIVATE FERRITE_MOTION=$<BOOL:${FERRITE_MOTION}>)
@@ -80,6 +81,24 @@ if(CMAKE_CROSSCOMPILING)
         target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/player ${CMAKE_CURRENT_SOURCE_DIR}/${platform}/board)
         set_source_files_properties(${out} TARGET_DIRECTORY ${target} PROPERTIES COMPILE_OPTIONS "-Os")
     endfunction()
+    # The USB product string is what hosts show as the sound card and the drive.
+    set(usbdev ${CMAKE_CURRENT_SOURCE_DIR}/${platform}/logic/usb_device.c)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${usbdev})
+    file(READ ${usbdev} usbdev_body)
+    string(REPLACE "{16, 3, 'E', 0, 'c', 0, 'h', 0, 'o', 0, 'P', 0, 'o', 0, 'd', 0}"
+        "{16, 3, 'F', 0, 'e', 0, 'r', 0, 'r', 0, 'i', 0, 't', 0, 'e', 0}" usbdev_body "${usbdev_body}")
+    if(NOT usbdev_body MATCHES "'F', 0, 'e', 0, 'r', 0, 'r', 0, 'i', 0, 't', 0, 'e', 0")
+        message(FATAL_ERROR "Unexpected USB product string")
+    endif()
+    file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/ferrite_usb_device.c CONTENT "${usbdev_body}" @ONLY)
+    # The overlay and the main image link separate copies of the logic library.
+    foreach(logic echo_device_logic echo_device_logic_plain)
+        get_target_property(logic_files ${logic} SOURCES)
+        list(REMOVE_ITEM logic_files usb_device.c)
+        set_property(TARGET ${logic} PROPERTY SOURCES ${logic_files} ${CMAKE_BINARY_DIR}/ferrite_usb_device.c)
+        set_source_files_properties(${CMAKE_BINARY_DIR}/ferrite_usb_device.c TARGET_DIRECTORY ${logic}
+            PROPERTIES COMPILE_OPTIONS "-Os")
+    endforeach()
     board_source(echo_device storage "#include \"storage.c\"\n#include \"internal_store.h\"\n")
     foreach(unit main update)
         set(path ${CMAKE_CURRENT_SOURCE_DIR}/${platform}/board/${unit}.c)
@@ -127,7 +146,7 @@ if(CMAKE_CROSSCOMPILING)
     endif()
     add_custom_target(ferrite_image
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/make_image.py
-            ${args} --brand Ferrite --build-tag FRT050 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
+            ${args} --brand Ferrite --build-tag FRT060 --output ${CMAKE_BINARY_DIR}/HIFIEC90.IMG
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/.deps/echopod/tools/size_report.py
             --build ${CMAKE_BINARY_DIR}/engine --summary --nm ${CMAKE_NM}
         DEPENDS ${deps} VERBATIM)

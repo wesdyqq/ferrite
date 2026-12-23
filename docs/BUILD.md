@@ -24,6 +24,8 @@ sha256sum build/device/HIFIEC90.IMG
 
 `RATTLE_DIR` defaults to `../rattle/rattle`. Override it with `make device RATTLE_DIR=/path/to/rattle/rattle`. Put the Arm tools on `PATH`. `JOBS` controls Ninja parallelism, default 6.
 
+`make visual-proof` checks the visual subsystem's proofs. It needs [Bazelisk](https://github.com/bazelbuild/bazelisk) on `PATH` as `bazel`; [`visual/.bazelversion`](../visual/.bazelversion) pins Bazel. `make visual-check` compares the Rattle visual code with the 0.5.0 C on the host. The device and desktop builds do not need Bazel: they compile the same MIR that the proof covers, with `llvm`'s `opt` and `llc` (LLVM 23).
+
 The first build fetches [EchoPod at `a2f48f0`](https://github.com/BasilSkyWalk/echopod/tree/a2f48f041e36f9ddc79a0ab2150e5d896b38b142) into `.deps/echopod`. The `sources.tar.gz` release asset already includes that tree. GitHub’s automatic source archives do not. Building the firmware requires neither the emulator nor a stock image.
 
 The tag fixes the image header date. Changing `FERRITE_DATE=YYYY-MM-DD` changes the checksum. For a byte comparison, use a clean checkout, the original toolchain and the default date. Compare the digest with the release's `SHA256SUMS`.

@@ -1,0 +1,19 @@
+//! Ferrite's visual subsystem: rasterization into 320-pixel RGB565 strips, text, the
+//! spectrum visualizer, frame differencing, motion curves and procedural artwork.
+//!
+//! No `targets` line: every goal is proved for a 32-bit `usize`, as on the Cortex-M3.
+//! Coordinates from C are clamped before any arithmetic, so no input can overflow.
+
+#![total]
+
+mod art;
+mod motion;
+mod raster;
+mod text;
+mod wave;
+
+pub use art::{bayer, boot_light, boot_rows, changed_rows, distances, eye, row_hash, wave_rows};
+pub use motion::{marquee_offset, mix, smoothstep, spline};
+pub use raster::{fill_rect, fill_span, glyph_row, xor_rect, xor_span};
+pub use text::{glyph_index, japanese, label_width, text, utf8_next};
+pub use wave::{advance, magnitude, sine, spectrum};

@@ -1,0 +1,330 @@
+ghost { from RattleIntegers.Integer use negsuc };
+ghost { from native.List use get_elem? };
+
+//! The visualizer: a 512-point fixed-point FFT of L + iR, eight octave bands and one
+//! curve through them, as `player/wave.c` did. Every intermediate is bounded in its
+//! contract, so no step of the transform can overflow on any input.
+
+pub const N: usize = 512;
+pub const OCTAVES: usize = 8;
+pub const WAVE_WIDTH: usize = 320;
+
+/// Q15 sine of `k * 2π / 512` for the first quarter turn and its end.
+static QUARTER: [u16; 129] = [
+    0, 402, 804, 1206, 1608, 2009, 2410, 2811, 3212, 3612, 4011, 4410, 4808, 5205, 5602, 5998,
+    6393, 6786, 7179, 7571, 7962, 8351, 8739, 9126, 9512, 9896, 10278, 10659, 11039, 11417, 11793, 12167,
+    12539, 12910, 13279, 13645, 14010, 14372, 14732, 15090, 15446, 15800, 16151, 16499, 16846, 17189, 17530, 17869,
+    18204, 18537, 18868, 19195, 19519, 19841, 20159, 20475, 20787, 21096, 21403, 21705, 22005, 22301, 22594, 22884,
+    23170, 23452, 23731, 24007, 24279, 24547, 24811, 25072, 25329, 25582, 25832, 26077, 26319, 26556, 26790, 27019,
+    27245, 27466, 27683, 27896, 28105, 28310, 28510, 28706, 28898, 29085, 29268, 29447, 29621, 29791, 29956, 30117,
+    30273, 30424, 30571, 30714, 30852, 30985, 31113, 31237, 31356, 31470, 31580, 31685, 31785, 31880, 31971, 32057,
+    32137, 32213, 32285, 32351, 32412, 32469, 32521, 32567, 32609, 32646, 32678, 32705, 32728, 32745, 32757, 32765, 32767,
+];
+
+/// `sin(k * 2π / 512)` in Q15, for any `k`.
+#[inline]
+pub fn sine(k: u32) -> i32
+    ensures { (negsuc 32766 ≤ℤ result) × (result ≤ℤ pos 32767) }
+{
+    let i = (k & 255) as usize;
+    let j = if i <= 128 { i } else { 256 - i };
+    let v = QUARTER[j] as i32;
+    let v = if v > 32767 { 32767 } else { v };
+    if k & 256 != 0 { -v } else { v }
+}
+
+/// The butterfly's output `(a·32768 + 32768 + r) >> 16` stored as int16, with the same 32-bit
+/// two's-complement arithmetic and truncating store as the C it replaces. Real spectra stay
+/// below 23171 in magnitude, so neither the sum nor the store ever wraps; matching C bit for bit
+/// does not depend on that.
+#[inline]
+fn butterfly(a: i32, r: i32) -> i16
+    requires { (negsuc 32767 ≤ℤ a) × (a ≤ℤ pos 32767) }
+{
+    ((a * 32768 + 32768).wrapping_add(r) >> 16) as i16
+}
+
+/// A Q15 twiddle times a bounded element.
+#[inline]
+fn twiddle(c: i32, v: i32) -> i32
+    requires { (negsuc 32766 ≤ℤ c) × (c ≤ℤ pos 32767) × (negsuc 32767 ≤ℤ v) × (v ≤ℤ pos 32768) }
+    ensures { (negsuc 1073709056 ≤ℤ result) × (result ≤ℤ pos 1073709056) }
+{
+    c * v
+}
+
+/// The curve's rise over a column, `(y1 - y0) * w`, with `w` in 1/1024.
+#[inline]
+fn scaled_rise(rise: i32, w: i32) -> i32
+    requires { (negsuc 511 ≤ℤ rise) × (rise ≤ℤ pos 512) × (pos 0 ≤ℤ w) × (w ≤ℤ pos 3072) }
+    ensures { (negsuc 1572864 ≤ℤ result) × (result ≤ℤ pos 1572864) }
+{
+    rise * w
+}
+
+/// The flat-tangent cubic `t²(1536 - 2t) >> 17` for `t` in 0..=512. Its true maximum is 1024 at
+/// t = 512; the weaker bound below is the one a product of bounds gives, and it is enough.
+#[inline]
+fn ease(t: u32) -> u32
+    requires { t ≤ 512 }
+    ensures { result ≤ 3072 }
+{
+    prove! { t * t ≤ 262144 };
+    let q = t * t;
+    prove! { q * (1536 - 2 * t) ≤ 262144 * 1536 };
+    q * (1536 - 2 * t) / 131072
+}
+
+/// Stores one complex point.
+#[inline]
+fn put(p: &mut [i16], at: usize, l: i16, r: i16)
+    requires { at + 1 < length p.old }
+    ensures { length p.new ≡ length p.old }
+{
+    p[at] = l;
+    p[at + 1] = r;
+}
+
+/// The spectrum, in place over interleaved int16 `L, R` pairs: a periodic Hann window, bit
+/// reversal, then nine radix-2 stages of the complex signal L + iR that each halve the values.
+pub fn spectrum(p: &mut [i16])
+    requires { length p.old ≡ 1024 }
+    ensures { length p.new ≡ 1024 }
+{
+    let mut i: usize = 0;
+    'window: while i < N {
+        let w = 32767 - sine(i as u32 + 128);
+        p[2 * i] = ((p[2 * i] as i32 * w + 65536) >> 17) as i16;
+        p[2 * i + 1] = ((p[2 * i + 1] as i32 * w + 65536) >> 17) as i16;
+        i += 1;
+    }
+    // Bit reversal of the nine-bit index, as C's carry loop computes it, in one `rbit`.
+    let mut i: usize = 1;
+    'reverse: while i < N {
+        let j = ((i as u32).reverse_bits() >> 23) as usize;
+        if j > i && j < N {
+            let a = p[2 * j];
+            let b = p[2 * j + 1];
+            p[2 * j] = p[2 * i];
+            p[2 * j + 1] = p[2 * i + 1];
+            p[2 * i] = a;
+            p[2 * i + 1] = b;
+        }
+        i += 1;
+    }
+    // Stages with half = h and 2h fused: each group of four points goes through both radix-2
+    // stages in registers. The arithmetic, and the int16 truncation between the stages, are
+    // exactly C's, so only the loads and stores in between disappear.
+    let mut h: usize = 1;
+    'pairs: while h < 256 {
+        let stride = (N / (2 * h)) as u32;
+        let mut first: u32 = 0;
+        let mut second: u32 = 0;
+        let step = 8 * h;
+        let mut j: usize = 0;
+        'groups: while j < h {
+            let ca = sine(first.wrapping_add(128));
+            let sa = sine(first);
+            let cb = sine(second.wrapping_add(128));
+            let sb = sine(second);
+            let mut b = 2 * j;
+            'quads: while b + 6 * h + 1 < 2 * N {
+                let x0l = p[b] as i32;
+                let x0r = p[b + 1] as i32;
+                let x1l = p[b + 2 * h] as i32;
+                let x1r = p[b + 2 * h + 1] as i32;
+                let x2l = p[b + 4 * h] as i32;
+                let x2r = p[b + 4 * h + 1] as i32;
+                let x3l = p[b + 6 * h] as i32;
+                let x3r = p[b + 6 * h + 1] as i32;
+                let rr = twiddle(ca, x1l) + twiddle(sa, x1r);
+                let ii = twiddle(ca, x1r) - twiddle(sa, x1l);
+                let y0l = butterfly(x0l, rr) as i32;
+                let y0r = butterfly(x0r, ii) as i32;
+                let y1l = butterfly(x0l, -rr) as i32;
+                let y1r = butterfly(x0r, -ii) as i32;
+                let rr = twiddle(ca, x3l) + twiddle(sa, x3r);
+                let ii = twiddle(ca, x3r) - twiddle(sa, x3l);
+                let y2l = butterfly(x2l, rr) as i32;
+                let y2r = butterfly(x2r, ii) as i32;
+                let y3l = butterfly(x2l, -rr) as i32;
+                let y3r = butterfly(x2r, -ii) as i32;
+                let rr = twiddle(cb, y2l) + twiddle(sb, y2r);
+                let ii = twiddle(cb, y2r) - twiddle(sb, y2l);
+                put(p, b, butterfly(y0l, rr), butterfly(y0r, ii));
+                put(p, b + 4 * h, butterfly(y0l, -rr), butterfly(y0r, -ii));
+                // The twiddle of j + h in the second stage is a quarter turn on: cos = -sb and
+                // sin = cb exactly, since `sine` flips the sign with bit 256.
+                let rr = twiddle(cb, y3r) - twiddle(sb, y3l);
+                let ii = -(twiddle(sb, y3r) + twiddle(cb, y3l));
+                put(p, b + 2 * h, butterfly(y1l, rr), butterfly(y1r, ii));
+                put(p, b + 6 * h, butterfly(y1l, -rr), butterfly(y1r, -ii));
+                b += step;
+            }
+            first = first.wrapping_add(stride);
+            second = second.wrapping_add(stride / 2);
+            j += 1;
+        }
+        h *= 4;
+    }
+    // The last stage, half = 256, alone.
+    let mut angle: u32 = 0;
+    let mut lo: usize = 0;
+    'last: while lo + 1 < N {
+        let c = sine(angle.wrapping_add(128));
+        let s = sine(angle);
+        let hi = lo + N;
+        let bl = p[hi] as i32;
+        let br = p[hi + 1] as i32;
+        let al = p[lo] as i32;
+        let ar = p[lo + 1] as i32;
+        let rr = twiddle(c, bl) + twiddle(s, br);
+        let ii = twiddle(c, br) - twiddle(s, bl);
+        p[lo] = butterfly(al, rr);
+        p[lo + 1] = butterfly(ar, ii);
+        p[hi] = butterfly(al, -rr);
+        p[hi + 1] = butterfly(ar, -ii);
+        angle += 1;
+        lo += 2;
+    }
+}
+
+/// An int16 sample.
+#[inline]
+fn sample(v: i32) -> i32
+    ensures { (negsuc 32767 ≤ℤ result) × (result ≤ℤ pos 32767) }
+{
+    if v < -32768 { -32768 } else if v > 32767 { 32767 } else { v }
+}
+
+/// `floor(sqrt(energy))`, by the same bit-by-bit search as C.
+pub fn magnitude(energy: u32) -> u32
+    ensures { result < 65536 }
+{
+    let mut root: u32 = 0;
+    let mut bit: u32 = 32768;
+    'bits: while bit != 0 {
+        let trial = root + bit;
+        // `trial` never exceeds 65535, so the product is exact in 32 bits, as in C.
+        if trial.wrapping_mul(trial) <= energy {
+            root = trial;
+        }
+        bit /= 2;
+    }
+    if root > 65535 { 65535 } else { root }
+}
+
+/// One step of exponential smoothing toward `diff` over `dt` ms with time constant `tau`.
+#[inline]
+fn approach(diff: i32, dt: i32, tau: i32) -> i32
+    requires {
+        (negsuc 199999 ≤ℤ diff) × (diff ≤ℤ pos 200000) × (pos 1 ≤ℤ dt) × (dt ≤ℤ pos 25)
+        × (pos 30 ≤ℤ tau) × (tau ≤ℤ pos 90)
+    }
+    ensures { (negsuc 199999 ≤ℤ result) × (result ≤ℤ pos 200000) }
+{
+    let sign = if diff < 0 { -1 } else { 1 };
+    let step = (diff * dt + sign * ((dt + tau) / 2)) / (dt + tau);
+    if step != 0 { step } else if diff > 0 { 1 } else if diff < 0 { -1 } else { 0 }
+}
+
+/// `L² + R²` of one bin, in C's `unsigned` arithmetic. Each square is at most 2^30.
+#[inline]
+fn power(re: i16, im: i16) -> u32 {
+    let a = re as i32;
+    let b = im as i32;
+    ((a * a) as u32).wrapping_add((b * b) as u32)
+}
+
+/// The eight bands' smoothed heights and crest offsets, and the 320-column curve in 1/16 px.
+/// `state` holds `height, offset` per band. `elapsed` is the milliseconds since the last call.
+pub fn advance(p: &mut [i16], state: &mut [i32], wave: &mut [i16], elapsed: u32)
+    requires { (length p.old ≡ 1024) × (length state.old ≡ 16) × (length wave.old ≡ 320) }
+    ensures { (length state.new ≡ 16) × (length wave.new ≡ 320) }
+{
+    if elapsed == 0 {
+        return;
+    }
+    let dt: i32 = if elapsed > 25 { 17 } else { elapsed as i32 };
+    spectrum(p);
+    let mut x0: i32 = 0;
+    let mut y0: i32 = 0;
+    let mut x: i32 = 0;
+    let mut k: usize = 1;
+    let mut band: usize = 0;
+    'bands: while band <= OCTAVES {
+        let mut x1: i32 = (WAVE_WIDTH as i32 - 1) * 16;
+        let mut y1: i32 = 0;
+        if band < OCTAVES {
+            let first = k;
+            let end: usize = 2 << band;
+            let mut energy: u32 = 0;
+            let mut moment: u32 = 0;
+            'bins: while k <= end && k < N {
+                // C's `unsigned` sums; real spectra never wrap them.
+                let mut e = power(p[2 * k], p[2 * k + 1]);
+                if k != N / 2 {
+                    e = e.wrapping_add(power(p[2 * (N - k)], p[2 * (N - k) + 1]));
+                }
+                energy = energy.wrapping_add(e);
+                moment = moment.wrapping_add((e / 32).wrapping_mul((k - first) as u32));
+                k += 1;
+            }
+            let m = magnitude(energy) as i32 - 18;
+            let level = if m > 0 { 256 * m / (m + 1400 - 135 * band as i32) } else { 0 };
+            let h = clamp_state(state[2 * band]);
+            let delta = approach(level - h, dt, if level > h { 30 } else { 85 });
+            let limit = if dt < 17 { dt * 7 / 4 } else { 29 };
+            let height = h + if delta > limit { limit } else if delta < -limit { -limit } else { delta };
+            state[2 * band] = height;
+            let mut offset = 0;
+            let quiet = energy / 32;
+            if m > 20 && quiet > 0 && end > first {
+                let mean = moment / (end - first) as u32;
+                // C computed `mean * 160` in unsigned 32-bit arithmetic.
+                let scaled = mean.wrapping_mul(160) / quiet;
+                offset = (if scaled > 100000 { 100000 } else { scaled as i32 }) - 80;
+            }
+            let o = clamp_state(state[2 * band + 1]);
+            let shifted = o + approach(offset - o, dt, 90);
+            state[2 * band + 1] = shifted;
+            x1 = x1 * (band as i32 + 1) / (OCTAVES as i32 + 1) + clamp_offset(shifted);
+            y1 = if band % 2 != 0 { -clamp_height(height) } else { clamp_height(height) };
+        }
+        if x1 > x0 {
+            'columns: while x < WAVE_WIDTH as i32 && x * 16 <= x1 {
+                // 0 ≤ t ≤ 512 holds already, since x0 < 16x ≤ x1; the clamp states it.
+                let t = (x * 16 - x0) * 512 / (x1 - x0);
+                let t: u32 = if t < 0 { 0 } else if t > 512 { 512 } else { t as u32 };
+                let w = ease(t) as i32;
+                // C stores the int into int16 the same way.
+                wave[x as usize] = (y0 + ((scaled_rise(y1 - y0, w) + 512) >> 10)) as i16;
+                x += 1;
+            }
+        }
+        x0 = x1;
+        y0 = y1;
+        band += 1;
+    }
+    wave[WAVE_WIDTH - 2] = 0;
+}
+#[inline]
+fn clamp_state(v: i32) -> i32
+    ensures { (negsuc 9999 ≤ℤ result) × (result ≤ℤ pos 10000) }
+{
+    if v < -10000 { -10000 } else if v > 10000 { 10000 } else { v }
+}
+
+#[inline]
+fn clamp_height(v: i32) -> i32
+    ensures { (negsuc 255 ≤ℤ result) × (result ≤ℤ pos 256) }
+{
+    if v < -256 { -256 } else if v > 256 { 256 } else { v }
+}
+
+#[inline]
+fn clamp_offset(v: i32) -> i32
+    ensures { (negsuc 199 ≤ℤ result) × (result ≤ℤ pos 200) }
+{
+    if v < -200 { -200 } else if v > 200 { 200 } else { v }
+}
