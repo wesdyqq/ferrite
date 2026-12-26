@@ -1,0 +1,33 @@
+from Prim.Native.Nat use ℕ, ◌%◌, ◌/◌
+from Rattle.thumb.specs use code
+from RattleIntegers.Integer use ℤ, pos, modulo, ◌+ℤ◌, ◌-ℤ◌, ◌*ℤ◌
+from RattleLanguage.Syntax use u32, add, sub, mul, wrapping
+from RattleLanguage.Value use Value, int, from_bits
+from RattleLanguage.Operators use binary_value
+from native.Bool use eqb
+from std.Bool use cond
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- Observable r0 at BX LR. No flag, PC, memory or exception semantics.
+abbrev pub word : ℤ → Option Value
+word n = some (int u32 (from_bits u32 (modulo n 4294967296)))
+
+abbrev pub run : ℕ → ℤ → ℤ → Option Value
+run bits a b =
+    cond (eqb (bits / 65536) 18288)
+      (cond (eqb (bits % 65536) 6208) (word (a +ℤ b))
+      (cond (eqb (bits % 65536) 6720) (word (a -ℤ b))
+      (cond (eqb (bits % 65536) 17224) (word (a *ℤ b)) none))) none
+
+pub adds : (x y : ℕ) → run (code 0) (pos x) (pos y) ≡
+    binary_value (add wrapping) (int u32 (pos x)) (int u32 (pos y))
+adds x y = refl
+
+pub subs : (x y : ℕ) → run (code 1) (pos x) (pos y) ≡
+    binary_value (sub wrapping) (int u32 (pos x)) (int u32 (pos y))
+subs x y = refl
+
+pub muls : (x y : ℕ) → run (code 2) (pos x) (pos y) ≡
+    binary_value (mul wrapping) (int u32 (pos x)) (int u32 (pos y))
+muls x y = refl

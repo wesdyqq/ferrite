@@ -1,0 +1,13 @@
+#![total]
+
+// Normalized wrapping u32 BinaryOp with arguments in r0,r1, result in r0.
+// Return the two Thumb halfwords packed in little-endian instruction order.
+// Zero means unsupported: never install that value as code.
+pub fn leaf(op: u32) -> u32
+    ensures { result ≡ specs.code op }
+{
+    if op == 0 { 0x47701840 }
+    else if op == 1 { 0x47701a40 }
+    else if op == 2 { 0x47704348 }
+    else { 0 }
+}

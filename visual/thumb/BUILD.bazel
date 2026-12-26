@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library")
+
+rattle_library(
+    name = "thumb",
+    specs = glob(["specs/**/*.antt"]),
+    proofs = glob(["proofs/**/*.antt"]),
+)
+
+rattle_binary(
+    name = "emit",
+    root = "driver/main.rt",
+    srcs = ["driver/main.rt"],
+    specs = [],
+    proofs = [],
+    deps = [":thumb", "@rattle//library/std"],
+)

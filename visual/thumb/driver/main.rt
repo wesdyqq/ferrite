@@ -1,0 +1,6 @@
+#[unconfined]
+fn main() {
+    println!("{}", thumb::leaf(0));
+    println!("{}", thumb::leaf(1));
+    println!("{}", thumb::leaf(2));
+}

@@ -1,0 +1,8 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+from native.Bool use eqb
+from std.Bool use cond
+
+abbrev pub code : ℕ → ℕ
+code op = cond (eqb op 0) (6208 + 65536 * 18288)
+    (cond (eqb op 1) (6720 + 65536 * 18288)
+    (cond (eqb op 2) (17224 + 65536 * 18288) 0))
