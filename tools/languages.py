@@ -13,7 +13,7 @@ CORE = SOURCE / ".deps/echopod/src/core/include/core"
 
 def translations():
     rows = {}
-    for line in (SOURCE/"player/strings.txt").read_text().splitlines():
+    for line in (SOURCE/"firmware/assets/strings.txt").read_text().splitlines():
         if not line or line.startswith("#"):
             continue
         key, limit, *values = line.split("|")
@@ -80,7 +80,7 @@ def main():
     words = translations()
     chars = {c for row in words.values() for word in row for c in word if ord(c)>=0x2e80}
     chars.update("日本語")
-    atlas = SOURCE/"player/japanese.txt"
+    atlas = SOURCE/"firmware/assets/japanese.txt"
     if sys.argv[1]=="--raster":
         rasterize(chars,atlas)
         print(f"{len(chars)} glyphs, {monotonic()-start:.2f}s ETA 0")

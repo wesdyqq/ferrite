@@ -11,7 +11,7 @@ import wave
 from mutagen.wave import WAVE
 from mutagen.id3 import APIC, TALB, TPE1, TRCK
 from PIL import Image
-from library import build, RECORD, mosaic
+from legacy_fal2 import build, RECORD, mosaic
 
 
 def simulate(root, keys, frames=200, *options):

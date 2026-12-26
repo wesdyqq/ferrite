@@ -19,7 +19,7 @@ def link(root):
     cmd[cmd.index('-o')+1]=str(out)
     wrappers=['-Wl,--wrap='+name for name in
               ('draw_boot','draw_halt','draw_view','sim_input_inject','hal_audio_play')]
-    run(cmd[:1]+wrappers+[Path('tools/sim_trace.c').resolve()]+cmd[1:],cwd=wd,check=True)
+    run(cmd[:1]+wrappers+[Path(__file__).resolve().with_name('sim_trace.c')]+cmd[1:],cwd=wd,check=True)
     return out
 
 

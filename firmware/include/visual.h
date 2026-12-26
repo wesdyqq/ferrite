@@ -1,5 +1,5 @@
 #pragma once
-// The visual subsystem, compiled from visual/src by tools/mir2llvm.py. Each slice is a
+// The visual subsystem, compiled from visual/src by compiler/llvm/visual.py. Each slice is a
 // pointer and its length in elements; every contract is proved in visual/proofs.
 
 #include <stddef.h>

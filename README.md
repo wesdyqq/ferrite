@@ -79,11 +79,19 @@ The first volume tap leaves the level unchanged. The panel closes after three se
 
 | Path | Responsibility |
 |---|---|
-| [`src/player.rt`](src/player.rt) | Rattle decisions for input, navigation, queues, sleep and frame scheduling |
-| [`visual/thumb`](visual/thumb/README.md) | Experimental Rattle byte emitter and AnTT proof for straight-line u32 accumulator blocks |
-| [`player/`](player) | C application, display, artwork, DSP visualization, translations and storage |
-| [`tools/`](tools) | MIR-to-LLVM translation, language packs and font generation |
+| [`firmware/app/`](firmware/app) | Main loop, input, queues, settings, Bluetooth and USB. [Player decisions](firmware/app/player.rt) are written in Rattle. |
+| [`firmware/media/`](firmware/media) | Catalogue, tag scanning, cover decoding and cache |
+| [`firmware/ui/`](firmware/ui) | Screen layout, display transfers, audio sampling and localization |
+| [`firmware/board/`](firmware/board) | Device-specific power, storage and overlay integration |
+| [`firmware/include/`](firmware/include) · [`firmware/assets/`](firmware/assets) | Shared C interfaces, language sources, font data and licenses |
+| [`visual/`](visual) | Rattle renderer, AnTT proofs, reference checks and instruction benchmarks |
+| [`compiler/llvm/`](compiler/llvm) | Production MIR translators for the player and renderer |
+| [`compiler/thumb/`](compiler/thumb/README.md) | Experimental native backend, AnTT specifications, proofs and Unicorn checks |
+| [`tests/`](tests) · [`bench/`](bench) | Integration checks for SDL, the board and USB; performance comparisons |
+| [`tools/`](tools) | Language packs, font generation and splash preview |
 | [`CMakeLists.txt`](CMakeLists.txt) | Integration with the pinned EchoPod engine and image packer |
+
+Run commands from the repository root. `make sim` and `make device` build the two targets. `make proof` checks both Rattle packages. `make check` runs the host suite; `make board-check` exercises the current IMG in EchoEmu. See [build prerequisites](docs/BUILD.md).
 
 The ARM build draws in strips instead of keeping a full framebuffer. It skips visualizer updates when less than 35 ms of PCM remains. See the [build guide](docs/BUILD.md), [architecture notes](docs/ARCHITECTURE.md) and [0.6.0 emulator report](https://github.com/wesdyqq/ferrite/releases/download/v0.6.0-re-rendering/board-report.txt).
 
@@ -91,4 +99,4 @@ The ARM build draws in strips instead of keeping a full framebuffer. It skips vi
 
 Ferrite is independent community firmware, released under the [GNU GPL v3](LICENSE). It uses [EchoPod](https://github.com/BasilSkyWalk/echopod/tree/a2f48f041e36f9ddc79a0ab2150e5d896b38b142) for boot, drivers, filesystems, the audio engine, codecs, USB and image packaging. See [EchoPod’s credits](https://github.com/BasilSkyWalk/echopod/blob/a2f48f041e36f9ddc79a0ab2150e5d896b38b142/CREDITS.md) for ReChord, the recovery research and third-party libraries.
 
-The bundled glyphs come from [JetBrains Mono](player/OFL.txt) and [Noto Sans CJK JP](player/OFL-Noto.txt), both under the SIL Open Font License 1.1.
+The bundled glyphs come from [JetBrains Mono](firmware/assets/OFL.txt) and [Noto Sans CJK JP](firmware/assets/OFL-Noto.txt), both under the SIL Open Font License 1.1.

@@ -1,4 +1,4 @@
-"""Build the Echo Mini's read-only album catalogue on a mounted drive."""
+"""Legacy host catalogue builder for FAL2 regression cases only."""
 import argparse
 import base64
 import hashlib

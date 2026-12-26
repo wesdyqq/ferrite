@@ -37,7 +37,7 @@ Limits: 10,000 songs, 1200 album groups, 14 open directory levels including root
 
 `make visual-proof` checks the Rattle visual contracts, including termination and bounds on the new loops. `make visual-check` compares retained behavior with the C reference and checks all 801 integer boot ages, clipped sleeves at sizes 2–80, mosaic tiles and missing resident fonts. Tests of pixel equivalence are separate from safety proofs.
 
-`make thumb-proof` checks the [experimental byte emitter](../visual/thumb/README.md). Its `block` contract relates the emitted bytes to normalized MIR u32 accumulator chains of any length. It covers wrapping operations and successful strict evaluations, return through odd LR and preservation of the modeled frame. `make thumb-check` also runs 42,476 block executions in Unicorn. The production LLVM path is unchanged.
+`make thumb-proof` checks the [experimental byte emitter](../compiler/thumb/README.md). Its `block` contract relates the emitted bytes to normalized MIR u32 accumulator chains of any length. It covers wrapping operations and successful strict evaluations, return through odd LR and preservation of the modeled frame. `make thumb-check` also runs 42,476 block executions in Unicorn. The production LLVM path is unchanged.
 
 ## Measurements
 
@@ -73,20 +73,18 @@ The post-install test enters the success handler directly. Final Power press at 
 
 12 albums with 256px PNGs, three long scrolls per 1150-frame headless run. Previous/current cold host time 922/221 ms; five warm runs median 986/73 ms, max 1012/77 ms. Warm decoder starts fell from 149 to zero. This includes process startup and all simulated frames. Host load affects these timings.
 
-10,000 header-only WAV paths in 1000 directories on two mounts. `tools/index_bench.py` checks the warm path for unchanged cache mtime and no new index walk. The 2500-frame process now includes background work. No physical library-open, underrun, gap, FPS or input measurements. The two leaf generators each used four bytes and two executed instructions per operation on 1036 input pairs per op in Unicorn.
+10,000 header-only WAV paths in 1000 directories on two mounts. `bench/index_bench.py` checks the warm path for unchanged cache mtime and no new index walk. The 2500-frame process now includes background work. No physical library-open, underrun, gap, FPS or input measurements. The two leaf generators each used four bytes and two executed instructions per operation on 1036 input pairs per op in Unicorn.
 
 ### Reproduce from the project root
 
 The board harness lives in the adjacent EchoEmu checkout. `board-check` creates a build-local copy of its version-specific validator with the expected tag and minor number updated. All CRC, segment and vector checks remain enabled. The harness does not model LCD scanout, charging current, host enumeration or the radio.
 
 ```sh
-make device sim visual-check visual-proof usb-check
-.venv/bin/python tools/library_check.py
-.venv/bin/python tools/index_bench.py
-.venv/bin/python tools/sim_bench.py /path/to/built/933eb6a
-.venv/bin/python tools/reel_bench.py /path/to/built/933eb6a
+make check
+.venv/bin/python bench/index_bench.py
+.venv/bin/python bench/sim_bench.py /path/to/built/933eb6a
+.venv/bin/python bench/reel_bench.py /path/to/built/933eb6a
 .venv/bin/python tools/boot_preview.py
-make thumb-check
 make board-check
 ```
 

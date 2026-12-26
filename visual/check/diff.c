@@ -5,9 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "../../player/visual.h"
+#include "../../firmware/include/visual.h"
 #define ECHO_RESIDENT
-#include "../../player/mono.inc"
+#include "../../firmware/assets/mono.inc"
 
 enum { WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
 typedef struct WaveSample { int16_t l,r; } WaveSample;

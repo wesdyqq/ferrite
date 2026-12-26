@@ -2,7 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
-from library import build
+from legacy_fal2 import build
 from statistics import median
 import os
 

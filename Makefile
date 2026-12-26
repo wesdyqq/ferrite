@@ -13,6 +13,17 @@ MOTION ?= ON
 .PHONY: all engine device sim clean FORCE
 all: device
 
+.PHONY: help
+help:
+	@printf '%s\n' \
+	    'make device       ARM firmware: build/device/HIFIEC90.IMG (default)' \
+	    'make sim          Desktop SDL player' \
+	    'make proof        Verify visual and compiler/thumb with AnTT' \
+	    'make check        Build both targets; run SDL, visual, USB and Thumb checks' \
+	    'make board-check  Exercise the built IMG in the adjacent EchoEmu checkout' \
+	    'make sources      Bundle committed sources and the pinned engine' \
+	    'make clean        Remove build outputs'
+
 # A release source bundle can include a vendored tree without Git metadata.
 engine:
 	@if test -d $(ENGINE)/.git; then \
@@ -31,11 +42,11 @@ build:
 build/core.rti: $(RATTLE) FORCE | build
 	$(RATTLE) interface --crate-name core --library-crates core --output $@ $(RATTLE_DIR)/library/core/src/lib.rt
 
-build/player.mir: src/player.rt build/core.rti
+build/player.mir: firmware/app/player.rt build/core.rti
 	$(RATTLE) mir --crate-name ferrite --library-crates core --interface build/core.rti --output $@ $<
 
-build/player.bc: build/player.mir tools/thumb.py
-	$(PYTHON) tools/thumb.py $< build/player.ll
+build/player.bc: build/player.mir compiler/llvm/player.py
+	$(PYTHON) compiler/llvm/player.py $< build/player.ll
 	opt -passes='default<O2>' build/player.ll -o $@
 
 build/player-arm.o: build/player.bc
@@ -53,8 +64,8 @@ build/core.mir: $(RATTLE) | build
 build/visual.mir: $(VISUAL_SRC) build/core.rti
 	$(RATTLE) mir --crate-name visual --library-crates core --interface build/core.rti --output $@ visual/src/lib.rt
 
-build/visual-%.ll: build/visual.mir build/core.mir tools/mir2llvm.py visual/EXPORTS
-	$(PYTHON) tools/mir2llvm.py $< build/core.mir $* $@ $$(cat visual/EXPORTS)
+build/visual-%.ll: build/visual.mir build/core.mir compiler/llvm/visual.py visual/EXPORTS
+	$(PYTHON) compiler/llvm/visual.py $< build/core.mir $* $@ $$(cat visual/EXPORTS)
 
 build/visual-arm.o: build/visual-arm.ll Makefile
 	# Limit unrolling on occasional draws; retain O2 for the reel and scope.
@@ -65,15 +76,24 @@ build/visual-host.o: build/visual-host.ll
 	opt -passes='default<O2>' $< -o build/visual-host.bc
 	llc -mtriple=x86_64-linux-gnu -relocation-model=pic -O2 -filetype=obj build/visual-host.bc -o $@
 
-.PHONY: visual-proof visual-check board-check usb-check thumb-proof thumb-check
-thumb-proof:
-	cd visual && bazel build //thumb:emit
+.PHONY: visual-proof visual-check board-check usb-check thumb-proof thumb-check sim-check proof check
+proof: | build
+	bazel build //visual:visual //compiler/thumb:emit
+
+check: sim-check visual-check usb-check proof
+	../echoemu/.venv/bin/python compiler/thumb/check.py
+
+sim-check: sim
+	$(PYTHON) tests/sim/library_check.py
+
+thumb-proof: | build
+	bazel build //compiler/thumb:emit
 
 thumb-check: thumb-proof
-	../echoemu/.venv/bin/python tools/thumb_check.py
+	../echoemu/.venv/bin/python compiler/thumb/check.py
 
 usb-check: device
-	$(CC) -O2 -Wall -Wextra -I$(ENGINE)/platform/device/logic/include tools/usb_identity.c \
+	$(CC) -O2 -Wall -Wextra -I$(ENGINE)/platform/device/logic/include tests/usb/usb_identity.c \
 	    build/device/ferrite_usb_device.c build/device/ferrite_msc.c \
 	    $(ENGINE)/platform/device/logic/usb_audio.c -o build/usb-identity
 	build/usb-identity
@@ -81,15 +101,15 @@ usb-check: device
 board-check:
 	mkdir -p build/bench070
 	sed -e 's/FRT060/FRT070/g' -e 's/6 << 16/7 << 16/g' ../echoemu/ferrite/tools/device_check.py > build/bench070/device_check.py
-	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tools/charge_check.py
-	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tools/index_board.py
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tests/board/charge_check.py
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tests/board/index_board.py
 	# Final press at 520M, 2 seconds at 96 MHz, release at 740M.
 	sed 's/740e6<=result.instructions<745e6/711e6<=result.instructions<714e6/' ../echoemu/ferrite/tools/power_check.py > build/bench070/power_check.py
 	grep -q '711e6<=result.instructions<714e6' build/bench070/power_check.py
 	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P build/bench070/power_check.py
 	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P ../echoemu/ferrite/tools/board_probe.py --steps 350000000
-visual-proof:
-	cd visual && bazel build //:visual
+visual-proof: | build
+	bazel build //visual:visual
 
 visual-check: build/visual-host.o
 	$(CC) -O2 -Wall visual/check/ref_wave.c visual/check/diff.c $< -lm -o build/visual_diff

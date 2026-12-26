@@ -10,7 +10,7 @@ from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R12,
                                UC_ARM_REG_LR, UC_ARM_REG_SP, UC_ARM_REG_PC)
 
 start=monotonic()
-lines=check_output(['visual/bazel-bin/thumb/emit']).splitlines()
+lines=check_output(['build/bazel-bin/compiler/thumb/emit']).splitlines()
 words=list(map(int,lines[:3]))
 blocks=[bytes(map(int,line.split())) for line in lines[3:]]
 ops=['add','sub','mul']

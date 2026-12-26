@@ -18,7 +18,7 @@ set(lang_dir ${CMAKE_BINARY_DIR}/languages)
 file(GLOB string_defs CONFIGURE_DEPENDS .deps/echopod/src/core/include/core/strings*.def)
 file(GLOB extra_packs CONFIGURE_DEPENDS .deps/echopod/src/lang/packs/*.bin)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    player/strings.txt player/japanese.txt tools/languages.py ${string_defs} ${extra_packs})
+    firmware/assets/strings.txt firmware/assets/japanese.txt tools/languages.py ${string_defs} ${extra_packs})
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/languages.py ${lang_dir}
     COMMAND_ERROR_IS_FATAL ANY)
 # Use the same StringId enum in every translation unit, including USB.
@@ -48,7 +48,7 @@ foreach(unit jpeg png inflate)
     file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/${unit}.c CONTENT "extern void art_checkpoint(void);\n${${unit}}" @ONLY)
 endforeach()
 set_property(TARGET echo_image PROPERTY SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/player/grid.c image_arena.c image_reader.c jpeg_blocks.c jpeg_entropy.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/firmware/media/grid.c image_arena.c image_reader.c jpeg_blocks.c jpeg_entropy.c
     ${CMAKE_BINARY_DIR}/jpeg.c ${CMAKE_BINARY_DIR}/png.c ${CMAKE_BINARY_DIR}/inflate.c)
 target_include_directories(echo_image PRIVATE ${images})
 function(ferrite_packs var)
@@ -74,11 +74,20 @@ function(ferrite_brand target file)
     get_filename_component(folder "${src}" DIRECTORY)
     target_include_directories(${target} PRIVATE "${folder}")
 endfunction()
-add_library(ferrite STATIC player/app.c player/display.c player/media.c player/state.c player/library.c
-    player/keys.c player/wave.c player/language.c player/bluetooth.c player/usb.c build/player-${arch}.o
-    build/visual-${arch}.o)
+add_library(ferrite STATIC
+    firmware/app/app.c
+    firmware/ui/display.c
+    firmware/media/media.c
+    firmware/app/state.c
+    firmware/media/library.c
+    firmware/app/keys.c
+    firmware/ui/wave.c
+    firmware/ui/language.c
+    firmware/app/bluetooth.c
+    firmware/app/usb.c
+    build/player-${arch}.o build/visual-${arch}.o)
 target_link_libraries(ferrite PUBLIC echo_engine echo_fonts PRIVATE echo_compact echo_library_scan)
-target_include_directories(ferrite PRIVATE .deps/echopod/src/library)
+target_include_directories(ferrite PRIVATE firmware/include firmware/assets .deps/echopod/src/library)
 target_compile_definitions(ferrite PRIVATE FERRITE_MOTION=$<BOOL:${FERRITE_MOTION}>)
 target_compile_options(ferrite PRIVATE -Wall -Wextra -Werror)
 if(CMAKE_CROSSCOMPILING)
@@ -86,7 +95,7 @@ if(CMAKE_CROSSCOMPILING)
     target_compile_definitions(ferrite PRIVATE ECHO_STARTUP_SECTIONS ECHO_RESIDENT_TABLES)
     # Ferrite renders directly to strips; keep the required overlay header
     # without linking a scene VM and its separate theme renderer.
-    set_property(TARGET echo_np_faces PROPERTY SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/np_faces/entry.c)
+    set_property(TARGET echo_np_faces PROPERTY SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/firmware/board/entry.c)
     set(platform .deps/echopod/platform/device)
     target_include_directories(ferrite PRIVATE ${platform}/board ${platform}/logic/include)
     # Extend the pinned translation units in the build tree. Keep the upstream
@@ -97,7 +106,7 @@ if(CMAKE_CROSSCOMPILING)
         set(out ${CMAKE_BINARY_DIR}/ferrite_${name}.c)
         file(CONFIGURE OUTPUT ${out} CONTENT "${body}" @ONLY)
         set_property(TARGET ${target} PROPERTY SOURCES ${files} ${out})
-        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/player ${CMAKE_CURRENT_SOURCE_DIR}/${platform}/board)
+        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/firmware/board ${CMAKE_CURRENT_SOURCE_DIR}/${platform}/board)
         set_source_files_properties(${out} TARGET_DIRECTORY ${target} PROPERTIES COMPILE_OPTIONS "-Os")
     endfunction()
     # The USB product string is what hosts show as the sound card and the drive.

@@ -829,7 +829,7 @@ def lower(crate, core, pointer_bits, triple, names):
 
 if __name__ == "__main__":
     if len(sys.argv) < 6 or sys.argv[3] not in ("arm", "host"):
-        sys.exit("usage: mir2llvm.py CRATE.mir CORE.mir arm|host OUT.ll CRATE::PATH...")
+        sys.exit("usage: compiler/llvm/visual.py CRATE.mir CORE.mir arm|host OUT.ll CRATE::PATH...")
     arm = sys.argv[3] == "arm"
     text = lower(Path(sys.argv[1]).read_bytes(), Path(sys.argv[2]).read_bytes(),
                  32 if arm else 64, "thumbv7m-none-eabi" if arm else "x86_64-unknown-linux-gnu",

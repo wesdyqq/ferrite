@@ -24,7 +24,9 @@ sha256sum build/device/HIFIEC90.IMG
 
 `RATTLE_DIR` defaults to `../rattle/rattle`. Override it with `make device RATTLE_DIR=/path/to/rattle/rattle`. Put the Arm tools on `PATH`. `JOBS` controls Ninja parallelism, default 6. The current development target is 0.7.0 (FRT070) for Echo Mini 8 GB. See [the test notes](NEXT.md) for the catalogue builder, optional ARM experiments and hardware checks.
 
-`make visual-proof` checks the visual subsystem's proofs. It needs [Bazelisk](https://github.com/bazelbuild/bazelisk) on `PATH` as `bazel`; [`visual/.bazelversion`](../visual/.bazelversion) pins Bazel. `make visual-check` compares the Rattle visual code with the 0.5.0 C on the host. The device and desktop builds do not need Bazel: they compile the same MIR that the proof covers, with `llvm`'s `opt` and `llc` (LLVM 23).
+`make proof` checks the renderer and experimental backend from the root [Bazel module](../MODULE.bazel). It needs [Bazelisk](https://github.com/bazelbuild/bazelisk) on `PATH` as `bazel`; [`.bazelversion`](../.bazelversion) pins Bazel. `make visual-proof` and `make thumb-proof` check individual packages. The Bazel override expects `../rattle/rattle` regardless of `RATTLE_DIR`. Device and desktop builds use LLVM 23 (`opt`, `llc`) and do not require Bazel.
+
+`make help` lists common commands. `make check` runs `sim-check`, `visual-check`, `usb-check`, both proofs and the Thumb emulator tests. It builds SDL and the IMG and requires the adjacent `../echoemu/.venv` with Unicorn for `thumb-check`. Bazel places output links under `build/`, including `build/bazel-bin/compiler/thumb/emit`. `make board-check` is separate and requires the built IMG and adjacent EchoEmu checkout. See [test commands and measurement limits](NEXT.md#reproduce-from-the-project-root).
 
 The first build fetches [EchoPod at `a2f48f0`](https://github.com/BasilSkyWalk/echopod/tree/a2f48f041e36f9ddc79a0ab2150e5d896b38b142) into `.deps/echopod`. The `sources.tar.gz` release asset already includes that tree. GitHub’s automatic source archives do not. Building the firmware requires neither the emulator nor a stock image.
 
