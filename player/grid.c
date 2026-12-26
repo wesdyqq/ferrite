@@ -1,10 +1,12 @@
-// Single 112px output. The first JPEG plane aliases the unpublished RGB565
+// Single 112px or 64px output. The first JPEG plane aliases the unpublished RGB565
 // destination. The other two share the arena with PNG's inflate window.
 #include "image/cover_image.h"
 #include <string.h>
 
 extern void art_checkpoint(void);
-enum { N=COVER_GRID_SIZE, CELLS=N*N };
+// The single media coroutine serializes all decoder calls.
+static unsigned N;
+#define CELLS (N*N)
 
 bool cover_grid_init(CoverGrid *g,uint32_t w,uint32_t h)
 {
@@ -84,7 +86,7 @@ void cover_grid_row_finish(CoverGrid *g,uint32_t y,uint32_t channels)
 CoverImageResult cover_image_decode(ImageSource source,void *memory,uint32_t size,
                                     uint16_t *full,uint16_t *half)
 {
-    (void)half; // Ferrite never requests a second thumbnail.
+    N=half ? 64 : COVER_GRID_SIZE;
     ImageArena arena=image_arena_make(memory,size);
     ImageReader reader;
     CoverGrid grid={.plane={(int16_t *)full,0,0}};

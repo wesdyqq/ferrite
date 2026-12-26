@@ -262,7 +262,7 @@ pub fn eye(spans: &mut [u8])
     }
 }
 
-/// EchoPod's FNV-1a over pixel pairs, never 0, which marks an unknown row.
+/// FNV-1a over pixel pairs, never 0, which marks an unknown row.
 pub fn row_hash(px: &[u16], from: usize, width: usize) -> u32
     requires { from + width ≤ length px.now }
 {

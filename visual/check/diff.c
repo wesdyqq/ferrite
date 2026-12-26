@@ -179,30 +179,27 @@ int main(void)
     c_distances(f1);
     rt_distances(f2, sizeof f2);
     if (memcmp(f1, f2, sizeof f1)) return fail("distances", 0);
-    uint16_t src[1600];
-    for (unsigned i=0;i<1600;i++) src[i]=i+1;
-    uint16_t cover[112*112];
-    for (unsigned i=0;i<112*112;i++) cover[i]=i+1;
-    for (unsigned t=0;t<=4;t++) {
-        memset(a,0,3200*sizeof *a);
-        rt_tile(a,1600,cover,112*112,t);
-        for (unsigned i=0;i<1600;i++) {
-            unsigned x=i%40,y=i/40;
-            bool inside=t==4 || t==2*(y/20)+x/20;
-            if (t!=4) { x=(x%20)*2; y=(y%20)*2; }
-            if (a[i]!=(inside ? cover[y*112/40*112+x*112/40] : 0))
+    uint16_t src[4096],tile[4096];
+    for (unsigned i=0;i<4096;i++) src[i]=i+1;
+    for (unsigned t=0;t<4;t++) {
+        memset(tile,0,sizeof tile);
+        rt_tile(tile,4096,src,4096,t);
+        for (unsigned i=0;i<4096;i++) {
+            unsigned x=i%64,y=i/64;
+            bool inside=t==2*(y/32)+x/32;
+            if (tile[i]!=(inside ? src[y%32*128+x%32*2] : 0))
                 return fail("cover tile",t);
         }
     }
     for (int size=2;size<=80;size++) {
         for (int y=1-size;y<10;y++) {
             memset(a,0,3200*sizeof *a);
-            rt_sleeve(a,3200,src,1600,0,y,size);
+            rt_sleeve(a,3200,src,4096,0,y,size);
             for (int p=0;p<3200;p++) {
                 int x=p%320-54+size/2,r=p/320-y;
-                unsigned step=(40u<<16)/size;
+                unsigned step=(64u<<16)/size;
                 int expected=x>=0 && x<size && r>=0 && r<size ?
-                    src[40*(r*40/size)+((x*step)>>16)] : 0;
+                    src[64*(r*64/size)+((x*step)>>16)] : 0;
                 if (a[p]!=expected) return fail("sleeve",size);
             }
         }
@@ -219,10 +216,10 @@ int main(void)
     }
     // At every millisecond there is a new wavefront within 37 px of
     // the centre, even when the oldest ring is off screen.
-    for (unsigned age=0;age<=1200;age++) {
+    for (unsigned age=0;age<=800;age++) {
         uint8_t light[184];
-        rt_boot_light(light,sizeof light,age,1200);
-        unsigned radius=(18+age*230/1200)%37;
+        rt_boot_light(light,sizeof light,age,800);
+        unsigned radius=(18+age*230/800)%37;
         if (light[radius]!=16) return fail("continuous boot waves",age);
     }
     ++done;

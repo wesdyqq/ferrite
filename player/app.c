@@ -742,6 +742,12 @@ void act(enum Command cmd)
     }
     case OPEN: open_row(); break;
     case MODE:
+        if (!dark && view.screen==ALBUMS) {
+            album_count=0;
+            album_refresh();
+            catalogue(false,0);
+            break;
+        }
         if (!dark && view.screen==BLUETOOTH && view.selected>=2) {
             unsigned i=view.selected-2;
             if (pressed_saved && i<prefs.bt_count &&
@@ -1144,5 +1150,5 @@ bool app_charging(void) { return parked; }
 const CardFile INTERFACE_CARD_FILES[1] = {{0}};
 const uint32_t INTERFACE_CARD_FILE_COUNT = 0;
 void app_request_rescan(void) { sources(); }
-void app_request_rescan_if_music_changed(void) { sources(); restore(); }
+void app_request_rescan_if_music_changed(void) { album_refresh(); sources(); restore(); }
 struct ListenHistory *app_history_to_export(void) { return NULL; }

@@ -47,8 +47,20 @@ typedef struct {
     HalDirEntry entry;
 } ScanArena;
 _Static_assert(sizeof(ScanArena)<=69*1024,"scan arena");
-static SCRATCH union { TrackTags tags; ScanArena scan; uint8_t arena[69*1024]; uint16_t tile[3200]; } scratch;
+static SCRATCH union {
+    TrackTags tags;
+    ScanArena scan;
+    uint8_t arena[69*1024];
+    struct { uint8_t work[53*1024]; uint16_t decoded[4096],saved[4096]; } reel;
+} scratch;
 static uint16_t *thumbnail;
+// USB notices and album browsing are mutually exclusive. Three more sleeves
+// occupy the unpublished now-playing image. The fifth lives above the arena.
+uint16_t notice_strip[4096];
+uint16_t *sleeve_buffer(unsigned n)
+{
+    return n<3 ? media.art+4096*n : n==3 ? notice_strip : scratch.reel.saved;
+}
 
 void art_checkpoint(void)
 {
@@ -94,7 +106,10 @@ static bool decode(ByteSource bytes, uint32_t offset, uint32_t length)
     if (getenv("FERRITE_TRACE")) printf("art begin %s\n",song);
 #endif
     ImageSource source = {bytes.read, bytes.context, offset, length};
-    bool ok=cover_image_decode(source,scratch.arena,sizeof scratch.arena,media.art,NULL)==COVER_IMAGE_OK;
+    bool ok=thumbnail ?
+        cover_image_decode(source,scratch.reel.work,sizeof scratch.reel.work,
+                           scratch.reel.decoded,thumbnail)==COVER_IMAGE_OK :
+        cover_image_decode(source,scratch.arena,sizeof scratch.arena,media.art,NULL)==COVER_IMAGE_OK;
     if (ok && !thumbnail) media.color=tint(media.art);
     return ok;
 }
@@ -189,6 +204,7 @@ static void launch(void (*job)(void))
 void read_media(const char *name)
 {
     album_abort();
+    album_invalidate_pixels();
     cancel_media();
     media.cover=false;
     media.color=media.duration=media.bytes=0;
@@ -223,25 +239,25 @@ bool sleeve_pump(unsigned *hashes,unsigned *unique)
     if (active) media_step(false,true);
     if (active) return false;
     if (media.cover) {
-        uint16_t *tile=scratch.tile;
-        rt_tile(tile,1600,media.art,ART*ART,4);
-        unsigned key=hash_update(HASH_START,tile,3200);
+        uint16_t *tile=scratch.reel.decoded;
+        unsigned key=hash_update(HASH_START,tile,8192);
         unsigned n=*unique,i=0;
         while (i<n && hashes[i]!=key) i++;
         if (i==n && n<4) {
             hashes[n]=key;
             *unique=n+1;
-            if (!n) memcpy(thumbnail,tile,3200);
+            if (!n) memcpy(thumbnail,tile,8192);
             else if (n==1) {
-                memcpy(tile+1600,thumbnail,3200);
-                for (i=0;i<4;i++) rt_tile(thumbnail,1600,i%2 ? tile : tile+1600,1600,i);
+                uint16_t *prev=(uint16_t *)scratch.reel.work;
+                memcpy(prev,thumbnail,8192);
+                for (i=0;i<4;i++) rt_tile(thumbnail,4096,i%2 ? tile : prev,4096,i);
             } else {
                 if (n==2)
-                    for (i=0;i<20;i++) memcpy(thumbnail+820+i*40,thumbnail+i*40,40);
-                rt_tile(thumbnail,1600,tile,1600,n);
+                    for (i=0;i<32;i++) memcpy(thumbnail+2080+i*64,thumbnail+i*64,64);
+                rt_tile(thumbnail,4096,tile,4096,n);
             }
         }
-    } else if (!*unique) memset(thumbnail,0x21,3200);
+    } else if (!*unique) memset(thumbnail,0x21,8192);
     sleeve_stop();
     return true;
 }

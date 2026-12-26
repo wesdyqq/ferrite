@@ -49,7 +49,7 @@ static void album_draw(Canvas *c,const View *v)
         if (size<2 || y>=top+STRIP || y+size<=top) continue;
         const uint16_t *src=album_pixels(i);
         if (!src) { box(c,x,y,size,size,LINE); continue; }
-        rt_sleeve(c->pixels,320*STRIP,src,1600,top,y,size);
+        rt_sleeve(c->pixels,320*STRIP,src,4096,top,y,size);
         box(c,x,y,size,1,LINE);
         box(c,x,y+size-1,size,1,LINE);
     }

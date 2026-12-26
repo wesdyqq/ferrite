@@ -12,10 +12,9 @@ static Record rec;
 static char path[PATH_BYTES];
 static unsigned ends[14];
 static const char cache_path[]=CACHE_PATH;
-#ifdef __arm__
-extern bool index_write(uint32_t,const void *,uint32_t);
-#else
-static bool index_write(uint32_t offset,const void *data,uint32_t size)
+Snapshot snapshot;
+#ifndef __arm__
+bool index_write(uint32_t offset,const void *data,uint32_t size)
 {
     hal_file_reserve(cache_path,65536);
     hal_file_grow(cache_path,(offset+size+65535)&~65535u);
@@ -122,6 +121,9 @@ static bool walk(void)
     HalDirEntry *e=&scratch.scan.entry;
     bool mounted=false;
     cached=hal_file_open(&cache,cache_path);
+    // Invalidate before any in-place change. A cancelled walk cannot be
+    // mistaken for a committed catalogue on the next boot.
+    if (cached && !index_write(HEADER,&songs,4)) return false;
     for (unsigned root=0;root<2;root++) {
         const char *name=root ? "/" : "/:internal";
         memcpy(path,name,strlen(name)+1);
@@ -167,6 +169,13 @@ static bool walk(void)
 static void scan_job(void)
 {
     index_failed=!walk();
+    if (!index_failed && songs) {
+        snapshot=(Snapshot){0x374c4146,songs,albums,artists,hal_storage_card_ready(),
+                            snapshot.epoch+1,0};
+        snapshot.check=hash_update(HASH_START,&snapshot,sizeof snapshot-4);
+        unsigned zero=0;
+        index_failed=!index_write(HEADER+32,&zero,2) || !index_write(HEADER,&snapshot,sizeof snapshot);
+    }
 #ifndef __arm__
     if (getenv("FERRITE_TRACE"))
         printf("index tracks=%u albums=%u artists=%u error=%d\n",songs,albums,artists,index_failed);

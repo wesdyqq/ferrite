@@ -73,7 +73,7 @@ static void text(Canvas *c, int x, int y, int end, int w, Color color, const cha
                              (const uint8_t *)s, text_len(s), mono8, sizeof mono8, mono10, sizeof mono10,
                              mono12, sizeof mono12, atlas, atlas_len, scroll_x, scrolling,
                              pending, 128);
-    // Glyphs that neither atlas has come from EchoPod's international faces.
+    // Missing glyphs use the international font pack.
     // Both larger faces belong to the same CRC-checked resident image.
     int h = ((const volatile uint8_t *)mono10)[sizeof mono10-1] ? w*2 : 16;
     for (uint32_t i = 0; i < found; ++i) {
@@ -724,8 +724,8 @@ void draw_message(const char *title, const char *message)
         }
         status[i]=0;
     }
-    static Color notice[320 * STRIP];
-    pixels=notice;
+    extern uint16_t notice_strip[4096];
+    pixels=notice_strip;
     invalidate_panel();
     for (int y = 0; y < 170; y += STRIP) {
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
@@ -751,12 +751,12 @@ void draw_message(const char *title, const char *message)
 // of the distance field, built by walking the integer circle boundaries.
 static void distances(uint8_t *field) { rt_distances(field, 85*160); }
 
-static struct { char stamp[16], message[40]; } boot_log[12];
+static struct { char stamp[16], message[40]; } boot_log[16];
 static unsigned logged;
 
 void boot_record(const char *event,uint32_t value)
 {
-    if (logged>=12) return;
+    if (logged>=16) return;
     unsigned ms=hal_clock_milliseconds();
     char *p=boot_log[logged].stamp;
     *p++='[';
@@ -781,7 +781,7 @@ void draw_boot(uint32_t age)
     }
     uint8_t light[184];
     rt_boot_light(light, sizeof light, age, BOOT_MS);
-    unsigned last=rt_log_index(age,logged,BOOT_MS-160);
+    unsigned last=rt_log_index(age,logged,BOOT_MS-80);
     for (int y = 0; y < 170; y += STRIP) {
         pixels=stage+320*(y%BATCH_ROWS);
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
@@ -811,13 +811,14 @@ void draw_boot(uint32_t age)
 void draw_halt(uint32_t age)
 {
     pixels=stage;
-    int span = 150-(int)age*150/HALT_MS;
-    for (int y = 0; y < 170; y += STRIP) {
+    int span=rt_mix(144,0,rt_smoothstep(rt_phase(age,HALT_MS)));
+    // The title and cursor stay put. Only the rule crosses strips 9 and 10.
+    for (int y=age ? 90 : 0; y<(age ? 110 : 170); y+=STRIP) {
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
         box(&c, 0, y, 320, STRIP, BLACK);
-        box(&c, 160-span, 95, span*2, 1, WHITE);
-        if (span > 42) text(&c, 160-span, 68, 160+span, 10, WHITE, "> halt");
-        box(&c, span > 42 ? 225-span : 155, 70, 9, 16, WHITE);
+        text(&c, 123, 70, 190, 10, WHITE, "> halt");
+        box(&c, 188, 72, 9, 16, GREEN);
+        box(&c, 160-span, 99, span*2, 2, WHITE);
         flush(&c);
     }
     hal_display_present();

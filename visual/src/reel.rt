@@ -1,23 +1,16 @@
 //! Album reel. Time is sampled once per frame by the caller.
 use crate::motion::smoothstep;
 
-/// Sample either a decoded 112px cover or a cached 40px sleeve.
-/// Tile 4 fills the sleeve; tiles 0..3 select a quadrant.
+/// Place a decoded sleeve into one mosaic quadrant.
 pub fn tile(dst: &mut [u16], src: &[u16], tile: usize)
-    requires { (length dst.old ≡ 1600) × ((length src.now ≡ 12544) ⊎ (length src.now ≡ 1600)) × (tile ≤ 4) }
-    ensures { length dst.new ≡ 1600 }
+    requires { (length dst.old ≡ 4096) × (length src.now ≡ 4096) × (tile < 4) }
+    ensures { length dst.new ≡ 4096 }
 {
     let mut i: usize = 0;
-    while i < 1600 {
-        let x = i % 40;
-        let y = i / 40;
-        if tile == 4 || tile == y / 20 * 2 + x / 20 {
-            let u = if tile == 4 { x } else { x % 20 * 2 };
-            let v = if tile == 4 { y } else { y % 20 * 2 };
-            let p = if src.len() == 1600 { v * 40 + u }
-                else { v * 112 / 40 * 112 + u * 112 / 40 };
-            if p < src.len() { dst[i] = src[p]; }
-        }
+    while i < 1024 {
+        let x = i % 32;
+        let y = i / 32;
+        dst[tile / 2 * 2048 + tile % 2 * 32 + y * 64 + x] = src[y * 128 + x * 2];
         i += 1;
     }
 }
@@ -25,7 +18,7 @@ pub fn tile(dst: &mut [u16], src: &[u16], tile: usize)
 pub fn reel_ms(opening: bool, gap: u32) -> u32
     ensures { (60 ≤ result) × (result ≤ 320) }
 {
-    if opening { 320 } else if gap < 65 { 60 } else if gap < 155 { gap } else { 155 }
+    if opening { 180 } else if gap < 65 { 60 } else if gap < 120 { gap } else { 120 }
 }
 
 /// Negative for the outgoing label, positive for the incoming one.
@@ -67,24 +60,24 @@ pub fn sleeve_size(dy: i32, phase: u32, delay: i32) -> usize
     (size * m / 256) as usize
 }
 
-/// Resample a 40x40 cached RGB565 thumbnail into the visible rows only.
+/// Resample a 64x64 cached RGB565 thumbnail into the visible rows only.
 pub fn sleeve(px: &mut [u16], src: &[u16], top: i32, y: i32, size: usize)
-    requires { (length px.old ≡ 3200) × (length src.now ≡ 1600) × (2 ≤ size) × (size ≤ 80) }
+    requires { (length px.old ≡ 3200) × (length src.now ≡ 4096) × (2 ≤ size) × (size ≤ 80) }
     ensures { length px.new ≡ 3200 }
 {
     let mut row: usize = 0;
     let x = 54 - size / 2;
-    let step = 2621440 / size;
+    let step = 4194304 / size;
     'rows: while row < 10 {
         let line = top.wrapping_sub(y).wrapping_add(row as i32);
         if line >= 0 && line < size as i32 {
-            let sy = line as usize * 40 / size;
-            let base = if sy < 40 { sy * 40 } else { 1560 };
+            let sy = line as usize * 64 / size;
+            let base = if sy < 64 { sy * 64 } else { 4032 };
             let out = row * 320 + x;
             let mut j: usize = 0;
             'columns: while j < size {
                 let sx = j.wrapping_mul(step) >> 16;
-                px[out + j] = src[base + if sx < 40 { sx } else { 39 }];
+                px[out + j] = src[base + if sx < 64 { sx } else { 63 }];
                 j += 1;
             }
         }

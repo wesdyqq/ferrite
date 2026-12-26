@@ -10,10 +10,14 @@ bool index_write(uint32_t offset,const void *data,uint32_t size)
     const char *path="/.ferrite/index.bin";
     FatFile f;
     v->device.write=emmc_volume_write;
-    if (!fat_open(v,path,&f)) fat_reserve(v,path,65536);
-    if (fat_open(v,path,&f) && f.size<offset+size)
-        fat_grow(v,path,(offset+size+65535)&~65535u);
-    bool ok=fat_open(v,path,&f) && fat_write(v,&f,offset,data,size);
+    bool ok=fat_open(v,path,&f);
+    if (!ok || f.size<offset+size) {
+        uint32_t cap=(offset+size+65535)&~65535u;
+        if (ok) fat_grow(v,path,cap);
+        else fat_reserve(v,path,cap);
+        ok=fat_open(v,path,&f);
+    }
+    if (ok) ok=fat_write(v,&f,offset,data,size);
     v->device.write=NULL;
     return ok;
 }

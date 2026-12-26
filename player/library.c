@@ -9,22 +9,34 @@ typedef struct {
     Album item;
     uint32_t id, loaded;
     unsigned hashes[4],unique;
-    uint16_t pixels[1600];
+    uint16_t disk;
 } Slot;
-_Static_assert(sizeof(Album)==156,"FAL2 record");
 static Slot slots[5];
 static unsigned center,count,base;
 static bool ready;
+static bool refresh;
+static uint16_t allocated;
 static Slot *loading;
 static Record current;
 void album_focus(unsigned index) { center=index; }
 static HalFile file;
 static bool opened;
+void album_invalidate_pixels(void)
+{
+    for (unsigned i=0;i<5;i++) slots[i].id=0;
+}
+
+void album_refresh(void)
+{
+    album_close();
+    refresh=true;
+}
 
 void album_close(void)
 {
     album_abort();
     loading=NULL;
+    album_invalidate_pixels();
     ready=false;
     if (opened) hal_file_close(&file);
     opened=false;
@@ -68,7 +80,7 @@ const Album *album_info(int rel)
 const uint16_t *album_pixels(int rel)
 {
     Slot *s=lookup(rel);
-    return s && s->loaded ? s->pixels : NULL;
+    return s && s->loaded ? sleeve_buffer(s-slots) : NULL;
 }
 
 static char art_path[PATH_BYTES];
@@ -77,9 +89,58 @@ void album_cancel_load(void)
     loading=NULL;
 }
 
+static bool resume_index(void)
+{
+    if (!(opened=hal_file_open(&file,CACHE_PATH))) return false;
+    Snapshot *p=&snapshot;
+    if (!hal_file_read(file,HEADER,p,sizeof *p) || p->magic!=0x374c4146 ||
+        p->check!=hash_update(HASH_START,p,sizeof *p-4) ||
+        !p->artists || p->artists>p->albums || p->albums>GROUPS ||
+        p->albums>p->songs || p->songs>SONGS || file.size<RECORDS+p->songs*512 ||
+        p->card!=hal_storage_card_ready() || refresh) {
+        album_close();
+        return false;
+    }
+    songs=p->songs;
+    albums=p->albums;
+    artists=p->artists;
+    if (!hal_file_read(file,HEADER+32,&allocated,sizeof allocated) || allocated>albums)
+        allocated=0;
+    index_failed=false;
+    return true;
+}
+
+// Each image has its own commit marker. Metadata remains usable on a full disk.
+static bool cache_art(Slot *s,bool save)
+{
+    unsigned id=base ? s->item.first : s->id-1;
+    if (!s->disk) {
+        if (!save || allocated>=albums) return false;
+        s->disk=++allocated;
+        if (!index_write(HEADER+32,&allocated,2) ||
+            !index_write(id*sizeof(Group)+offsetof(Group,slot),&s->disk,2)) return false;
+    }
+    if (s->disk>albums) return false;
+    unsigned at=RECORDS+songs*512+(s->disk-1)*8704;
+    uint16_t *pixels=sleeve_buffer(s-slots);
+    uint32_t key[2]={snapshot.epoch*GROUPS+id,0};
+    if (!save)
+        return at+8704<=file.size && hal_file_read(file,at,key,sizeof key) &&
+            key[0]==snapshot.epoch*GROUPS+id && hal_file_read(file,at+512,pixels,8192) &&
+            key[1]==hash_update(HASH_START,pixels,8192);
+    key[1]=hash_update(HASH_START,pixels,8192);
+    if (!index_write(at+512,pixels,8192) || !index_write(at,key,sizeof key)) return false;
+    if (file.size<at+8704) {
+        hal_file_close(&file);
+        opened=hal_file_open(&file,CACHE_PATH);
+    }
+    return opened;
+}
+
 bool album_step(View *v)
 {
     if (v->scanning) {
+        if (!ready && !indexing) ready=resume_index();
         if (!ready) {
             if (!indexing) index_start();
             unsigned before=songs;
@@ -87,11 +148,15 @@ bool album_step(View *v)
             if (indexing) return before/16!=songs/16;
             ready=songs!=0;
             if (index_failed) goto bad;
+            refresh=false;
+            allocated=0;
             if (songs && !(opened=hal_file_open(&file,CACHE_PATH))) goto bad;
         }
         sleeve_stop();
+        cancel_media();
+        media.cover=false;
         loading=NULL;
-        for (unsigned i=0;i<5;i++) slots[i].id=0;
+        album_invalidate_pixels();
         v->scanning=false;
         count=v->count=v->artists ? artists : albums;
         base=v->artists ? offsetof(Directory,artists) : 0;
@@ -102,8 +167,9 @@ bool album_step(View *v)
     if (!v->count) return false;
     center=v->selected;
     static const int8_t order[]={0,1,-1,2,-2};
-    // Load one sleeve for each visible album before extending mosaics.
-    for (unsigned i=0;i<10;i++) {
+    // Check all disk hits before touching a decoder, then prioritize first
+    // images over mosaics. Keep an in-flight job if it is still visible.
+    for (unsigned i=0;i<15;i++) {
         int rel=order[i%5];
         Slot *s=lookup(rel);
         if (!s) {
@@ -118,7 +184,8 @@ bool album_step(View *v)
             Album *a=&s->item;
             Group g;
             if (!hal_file_read(file,base+(s->id-1)*sizeof g,&g,sizeof g) ||
-                !g.count || !record(g.track)) goto bad;
+                !g.count || (base ? g.first>=albums : g.first+g.count>songs) ||
+                !record(g.track)) goto bad;
             memcpy(a->title,current.title,sizeof a->title);
             memcpy(a->artist,current.artist,sizeof a->artist);
             if (v->artists) {
@@ -129,9 +196,12 @@ bool album_step(View *v)
             a->first=g.first;
             a->cover=g.track;
             a->title[79]=a->artist[63]=0;
-            return true;
+            if (base && !hal_file_read(file,g.first*sizeof g,&g,sizeof g)) goto bad;
+            s->disk=g.slot;
+            if (cache_art(s,false)) s->loaded=a->count;
+            return rel>=-1 && rel<=1;
         }
-        if (i<5 && s->loaded) continue;
+        if (i<5 || (i<10 && s->loaded)) continue;
         if (s->unique<4 && s->loaded<(v->artists ? 1 : s->item.count)) {
             if (loading!=s) {
                 sleeve_stop();
@@ -139,14 +209,16 @@ bool album_step(View *v)
                     if (!record(s->item.cover)) goto bad;
                     memcpy(art_path,current.path,PATH_BYTES);
                 } else if (!album_path(s->item.first+s->loaded,art_path)) goto bad;
-                sleeve_start(art_path,s->pixels);
+                sleeve_start(art_path,sleeve_buffer(s-slots));
                 loading=s;
             }
             unsigned before=s->unique;
             if (!sleeve_pump(s->hashes,&s->unique)) return false;
             loading=NULL;
             s->loaded++;
-            return s->loaded==1 || s->unique!=before;
+            if (!base && (s->loaded==s->item.count || s->unique==4 || (s->loaded==1 && s->unique)))
+                cache_art(s,true);
+            return (rel>=-1 && rel<=1) && (s->loaded==1 || s->unique!=before);
         }
     }
     return false;

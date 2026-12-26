@@ -40,7 +40,12 @@ def check(root, cache):
     assert 'index tracks=12 albums=6 artists=1 error=0' in log
     assert not (root/'.ferrite/albums.bin').exists()
     cached=root/'index.bin'
+    log=simulate(root,'up,play,down,up',200)
+    assert 'index tracks=' not in log
     stamp=cached.stat().st_mtime_ns
+    log=simulate(root,'up,play,down:held,up:long',540)
+    assert 'index tracks=' not in log and 'art begin' not in log
+    assert cached.stat().st_mtime_ns==stamp
     im=Image.open(bmp)
     im.save('build/albums.png')
     assert max(im.getpixel((54,85)))>100
@@ -57,7 +62,7 @@ def check(root, cache):
         if n: assert len({pixels[x:x+2] for x in (0,40,1600,1640)})==n
     log=simulate(root,'up,play,menu:long,play,down,play',215)
     assert re.search(r'track index=2 path=/:internal/Album \d/[01].wav',log)
-    assert cached.stat().st_mtime_ns==stamp
+    assert 'index tracks=' not in log
     for f in root.glob('state*.bin'):
         f.unlink()
     log=simulate(root,'up,play,up,play',260)
@@ -77,7 +82,7 @@ def check(root, cache):
     index.write_bytes(b'bad')
     for f in root.glob('state*.bin'):
         f.unlink()
-    log=simulate(root,'up,play')
+    log=simulate(root,'up,play,play:long')
     assert 'index tracks=12 albums=6 artists=1 error=0' in log
     assert update()==(0,0) and index.stat().st_size>16
 
@@ -127,7 +132,7 @@ def volumes(root,card):
         with wave.open(str(album/'a.wav'),'wb') as audio:
             audio.setparams((2,2,44100,0,'NONE',''))
             audio.writeframes(bytes(44100*4))
-        log=simulate(root,'up,play',200,'--card',card)
+        log=simulate(root,'up,play,play:long',220,'--card',card)
         n=1 if drive==card else 2
         assert f'index tracks={n} albums={n} artists=1 error=0' in log
     cache=root/'index.bin'

@@ -14,15 +14,15 @@ from Rattle.visual.crate.given use reel-tile-given
 
 abbrev pub reel-tile {𝓁} : reel-tile-given {𝓁, _}
 reel-tile = record {
-  loop-i = λ now. length now.dst.old ≡ 1600;
-  loop-i-measure = λ now. 1600 - now.i;
+  loop-i = λ now. length now.dst.old ≡ 4096;
+  loop-i-measure = λ now. 1024 - now.i;
 }
 
 abbrev pub reel-sleeve {𝓁} : reel-sleeve-given {𝓁, _}
 reel-sleeve = record {
   rows = λ now. (length now.px.old ≡ 3200) × (now.x ≤ 54);
   rows-measure = λ now. 10 - now.row;
-  columns = λ now. (length now.px.old ≡ 3200) × (now.out ≤ 2934) × (now.base ≤ 1560);
+  columns = λ now. (length now.px.old ≡ 3200) × (now.out ≤ 2934) × (now.base ≤ 4032);
   columns-measure = λ now. now.args.size - now.j;
 }
 

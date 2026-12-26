@@ -46,7 +46,7 @@ fn byte_at(s: &[u8], i: usize) -> u32 {
     if i < s.len() { s[i] as u32 } else { 0 }
 }
 
-/// The code point at `at`, as EchoPod's `utf8_next` decodes it. The text ends at its
+/// The code point at `at`, as `utf8_next` decodes it. The text ends at its
 /// first zero byte or at the end of the slice. `next` gets the index after it.
 pub fn utf8_next(s: &[u8], at: usize, next: &mut usize) -> u32
     requires { at < length s.now }
@@ -155,7 +155,7 @@ pub fn font_bits(font: &[u8], bit: usize, w: u32) -> u32
 
 /// Draws `s` from `x` at `y`, clipped to `x..end` and to the strip from `top`, as Ferrite's
 /// terminal renderer does. Unless `scrolling`, a label that doesn't fit ends in an ellipsis.
-/// A glyph that neither font has is left for EchoPod's international faces: its code point
+/// A glyph that neither font has is left for the international faces: its code point
 /// and pen position go to `pending`, two words each, and the result counts them.
 pub fn text(
     px: &mut [u16], top: i32, x: i32, y: i32, end: i32, w: i32, color: u16, s: &[u8],
