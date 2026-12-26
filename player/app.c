@@ -29,7 +29,9 @@ static char folder[PATH_BYTES], track[PATH_BYTES], queue_folder[PATH_BYTES];
 static unsigned depth, page, parent[DEPTH], track_index, token;
 static enum Screen previous_screen;
 static bool dirty, dark, armed, usb_notice, parked, startup_failed;
-static bool booting, halting;
+static bool booting, halting, final_frame;
+bool ferrite_usb_blocked(void);
+bool ferrite_usb_blocked(void) { return parked || halting; }
 static bool media_interrupted;
 static uint32_t sequence_start, next_frame;
 static unsigned frame_phase;
@@ -620,7 +622,8 @@ static void power_down(void)
 #ifndef __arm__
     if (getenv("FERRITE_TRACE")) printf("power down at %u ms\n", hal_clock_milliseconds());
 #endif
-    app_release_audio();
+    if (!halting) app_release_audio();
+    halting = false;
     blank();
     if (hal_power_battery().usb_power) parked = true;
     else hal_power_off();
@@ -668,8 +671,15 @@ void act(enum Command cmd)
     case SHUTDOWN:
         if (!FERRITE_MOTION) { power_down(); break; }
         app_release_audio();
+        hal_audio_allow_slow_clock(false);
+        invalidate_panel();
+        // Writing wakes the controller with PWM still off.
+        draw_halt(0);
+        if (dark) hal_display_set_power(true);
+        dark = final_frame = false;
         halting = true;
-        sequence_start = next_frame = last_input;
+        sequence_start = hal_clock_milliseconds();
+        next_frame = sequence_start + 17;
         break;
     case BACK: back(); break;
     case MAIN_MENU: {
@@ -896,13 +906,20 @@ void app_step(void)
     now = hal_clock_milliseconds();
     if ((booting || halting) && !usb_notice) {
         uint32_t age = now - sequence_start;
-        unsigned action = motion_step(age, halting ? HALT_MS : BOOT_MS, frame_due(now), 0);
+        unsigned action = motion_step(age, halting ? HALT_MS : BOOT_MS, !(halting && final_frame) && frame_due(now), 0);
         if (action == 1) {
             if (halting) draw_halt(age);
             else draw_boot(age);
         }
         if (action != 2) return;
-        if (halting) { halting = false; power_down(); return; }
+        if (halting) {
+            if (!final_frame) {
+                draw_halt(HALT_MS);
+                final_frame = true;
+                next_frame = hal_clock_milliseconds()+17;
+            } else if ((int32_t)(now-next_frame) >= 0) power_down();
+            return;
+        }
         booting = false;
         restore();
         invalidate_panel();

@@ -773,12 +773,12 @@ void boot_record(unsigned step, uint32_t value)
 
 void draw_boot(uint32_t age)
 {
-    pixels=stage;
     uint8_t *field = (uint8_t *)media.art;
     if (!age) distances(field);
     uint8_t light[184];
     rt_boot_light(light, sizeof light, age, BOOT_MS);
     for (int y = 0; y < 170; y += STRIP) {
+        pixels=stage+320*(y%BATCH_ROWS);
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
         rt_boot_rows(pixels, 320*STRIP, y, STRIP, field, 85*160, light, sizeof light);
         box(&c, 6, 6, 96, 26, BLACK);
@@ -789,7 +789,11 @@ void draw_boot(uint32_t age)
             box(&c, 6, line, width, 16, BLACK);
             text(&c, 10, line, 310, 8, WHITE, boot_log[i]);
         }
-        flush(&c);
+        // Every wave spans the panel. Skip hashing and keep each bus burst
+        // contiguous, including the final ten rows.
+        int n=y%BATCH_ROWS+STRIP;
+        if (n==BATCH_ROWS || y+STRIP==170)
+            hal_display_write(0,y+STRIP-n,320,n,stage);
     }
     hal_display_present();
 }

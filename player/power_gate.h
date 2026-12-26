@@ -1,11 +1,25 @@
 // Included by the board main translation unit, after clocks and GPIO exist.
 static void confirm_cold_start(void)
 {
-    if (hal_power_boot_hold().usb_power) return;
-    while (hal_clock_milliseconds()<1000) {
-        if (usb_vbus_present()) return;
-        if (!board_power_key_down()) board_power_cut();
+    uint32_t released=0;
+    for (;;) {
+        uint32_t now=hal_clock_milliseconds();
+        if (!board_power_key_down()) {
+            if (!usb_vbus_present()) board_power_cut();
+            released=now;
+        } else if (now-released>=1000) return;
+        board_watchdog_kick();
         __asm__ volatile("wfi" ::: "memory");
+    }
+}
+
+extern bool ferrite_usb_blocked(void);
+static void service_usb(void)
+{
+    if (!ferrite_usb_blocked()) check_usb();
+    else if (usb_state == USB_STATE_LISTENING) {
+        stop_listening();
+        usb_state = USB_STATE_UNPLUGGED;
     }
 }
 

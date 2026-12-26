@@ -88,7 +88,7 @@ typedef struct View {
     unsigned first, listing;
 } View;
 
-enum { ART = 112, BOOT_MS = 850, HALT_MS = 250, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
+enum { ART = 112, BOOT_MS = 850, HALT_MS = 1000, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
 typedef struct Media {
     char title[PATH_BYTES], artist[PATH_BYTES], album[PATH_BYTES];
     uint32_t duration, bytes;
