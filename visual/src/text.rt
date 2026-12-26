@@ -177,6 +177,12 @@ pub fn text(
             w = 10;
         }
     }
+    if w == 10 {
+        let n = mono10.len();
+        if n == 0 || mono10[n - 1] == 0 {
+            w = 8;
+        }
+    }
     let h = w * 2;
     if top >= y + h || top + STRIP as i32 <= y {
         return 0;

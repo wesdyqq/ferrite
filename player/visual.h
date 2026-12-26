@@ -20,6 +20,12 @@ void rt_advance(int16_t *pcm, size_t pcm_len, int32_t *state, size_t state_len,
                 int16_t *wave, size_t wave_len, uint32_t elapsed);
 int32_t rt_marquee_offset(int32_t distance, uint32_t age);
 int32_t rt_smoothstep(int32_t t);
+uint32_t rt_phase(uint32_t age,uint32_t duration);
+uint32_t rt_reel_ms(bool opening,uint32_t gap);
+int32_t rt_label_fade(bool opening,uint32_t phase);
+uint32_t rt_log_index(uint32_t age,uint32_t count,uint32_t duration);
+size_t rt_sleeve_size(int32_t dy,uint32_t phase,int32_t delay);
+void rt_sleeve(uint16_t *px,size_t len,const uint16_t *src,size_t count,int32_t top,int32_t y,size_t size);
 int32_t rt_mix(int32_t from, int32_t to, int32_t m);
 int32_t rt_spline(int32_t a, int32_t b, int32_t j, int32_t step);
 void rt_wave_rows(uint16_t *px, size_t px_len, int32_t top, size_t rows,

@@ -9,6 +9,15 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, None, Option, Some, length, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from native.List use get_elem?
+from Rattle.visual.crate.given use reel-sleeve-given
+
+abbrev pub reel-sleeve {𝓁} : reel-sleeve-given {𝓁, _}
+reel-sleeve = record {
+  rows = λ now. (length now.px.old ≡ 3200) × (now.x ≤ 54);
+  rows-measure = λ now. 10 - now.row;
+  columns = λ now. (length now.px.old ≡ 3200) × (now.out ≤ 2934) × (now.base ≤ 1560);
+  columns-measure = λ now. now.args.size - now.j;
+}
 
 abbrev pub raster-fill_span {𝓁} : raster-fill_span-given {𝓁, _}
 raster-fill_span = record {

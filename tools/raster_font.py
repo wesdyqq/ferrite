@@ -14,7 +14,7 @@ with Path("player/mono.inc").open("w") as out:
     for i, (w, h, size, weight) in enumerate(((8, 16, 13, "Medium"), (10, 20, 16, "Bold"),
                                              (12, 24, 20, "Bold")), 1):
         face = ImageFont.truetype(f"/usr/share/fonts/TTF/JetBrainsMonoNerdFontMono-{weight}.ttf", size)
-        section = " ECHO_RESIDENT" if w==12 else ""
+        section = " ECHO_RESIDENT" if w>=10 else ""
         print(f"static const uint8_t mono{w}[]{section} = {{", file=out)
         for ch in chars:
             tile = Image.new("L", (w, h))

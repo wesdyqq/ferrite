@@ -64,8 +64,6 @@ target_compile_definitions(ferrite PRIVATE FERRITE_MOTION=$<BOOL:${FERRITE_MOTIO
 target_compile_options(ferrite PRIVATE -Wall -Wextra -Werror)
 if(CMAKE_CROSSCOMPILING)
     target_compile_definitions(echo_core PRIVATE ECHO_BUILTIN_ENGLISH)
-    set_source_files_properties(player/library.c player/state.c player/language.c
-        PROPERTIES COMPILE_OPTIONS "-Os")
     target_compile_definitions(ferrite PRIVATE ECHO_STARTUP_SECTIONS ECHO_RESIDENT_TABLES)
     # Ferrite renders directly to strips; keep the required overlay header
     # without linking a scene VM and its separate theme renderer.

@@ -9,11 +9,13 @@
 mod art;
 mod motion;
 mod raster;
+mod reel;
 mod text;
 mod wave;
 
 pub use art::{bayer, boot_light, boot_rows, changed_rows, distances, eye, row_hash, wave_rows};
 pub use motion::{marquee_offset, mix, smoothstep, spline};
 pub use raster::{fill_rect, fill_span, glyph_row, xor_rect, xor_span};
+pub use reel::{label_fade, log_index, phase, reel_ms, sleeve, sleeve_size};
 pub use text::{glyph_index, japanese, label_width, text, utf8_next};
 pub use wave::{advance, magnitude, sine, spectrum};

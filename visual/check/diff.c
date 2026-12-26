@@ -6,6 +6,8 @@
 #include <string.h>
 #include <time.h>
 #include "../../player/visual.h"
+#define ECHO_RESIDENT
+#include "../../player/mono.inc"
 
 enum { WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
 typedef struct WaveSample { int16_t l,r; } WaveSample;
@@ -177,6 +179,31 @@ int main(void)
     c_distances(f1);
     rt_distances(f2, sizeof f2);
     if (memcmp(f1, f2, sizeof f1)) return fail("distances", 0);
+    uint16_t src[1600];
+    for (unsigned i=0;i<1600;i++) src[i]=i+1;
+    for (int size=2;size<=80;size++) {
+        for (int y=1-size;y<10;y++) {
+            memset(a,0,3200*sizeof *a);
+            rt_sleeve(a,3200,src,1600,0,y,size);
+            for (int p=0;p<3200;p++) {
+                int x=p%320-54+size/2,r=p/320-y;
+                unsigned step=(40u<<16)/size;
+                int expected=x>=0 && x<size && r>=0 && r<size ?
+                    src[40*(r*40/size)+((x*step)>>16)] : 0;
+                if (a[p]!=expected) return fail("sleeve",size);
+            }
+        }
+    }
+    uint8_t absent[1]={0};
+    uint32_t pending[8];
+    uint16_t ref[3200]={0};
+    for (int width=8;width<=12;width+=2) {
+        memset(a,0,3200*sizeof *a);
+        rt_text(a,3200,0,0,0,320,width,65535,(const uint8_t *)"ABC",3,
+                mono8,sizeof mono8,absent,1,absent,1,NULL,0,0,false,pending,8);
+        if (width==8) memcpy(ref,a,sizeof ref);
+        else if (memcmp(ref,a,sizeof ref)) return fail("resident fallback",width);
+    }
     // At every millisecond there is a new wavefront within 37 px of
     // the centre, even when the oldest ring is off screen.
     for (unsigned age=0;age<=850;age++) {

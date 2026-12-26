@@ -1,0 +1,72 @@
+//! Album reel. Time is sampled once per frame by the caller.
+use crate::motion::smoothstep;
+
+pub fn reel_ms(opening: bool, gap: u32) -> u32
+    ensures { (60 ≤ result) × (result ≤ 320) }
+{
+    if opening { 320 } else if gap < 65 { 60 } else if gap < 155 { gap } else { 155 }
+}
+
+/// Negative for the outgoing label, positive for the incoming one.
+pub fn label_fade(opening: bool, phase: u32) -> i32
+    requires { phase ≤ 256 }
+{
+    let p = phase as i32;
+    if opening { smoothstep((p - 96) * 256 / 160) }
+    else if p < 128 { -smoothstep(256 - 2 * p) }
+    else { smoothstep(2 * p - 256) }
+}
+
+pub fn log_index(age: u32, count: u32, duration: u32) -> u32
+    requires { (1 ≤ count) × (count ≤ 32) × (1 ≤ duration) × (duration ≤ 10000) }
+    ensures { result < count }
+{
+    if age >= duration { return count - 1; }
+    let index = age * (count - 1) / duration;
+    if index < count { index } else { count - 1 }
+}
+
+pub fn phase(age: u32, duration: u32) -> u32
+    ensures { result ≤ 256 }
+{
+    if duration == 0 || duration > 1000 || age >= duration { return 256; }
+    let t = age * 256 / duration;
+    if t > 256 { 256 } else { t }
+}
+
+/// opening delay: -1 when scrolling, 0 for the centre, 112 for neighbours.
+pub fn sleeve_size(dy: i32, phase: u32, delay: i32) -> usize
+    requires { phase ≤ 256 }
+    ensures { result ≤ 80 }
+{
+    let d = if dy <= -68 || dy >= 68 { 68 } else if dy < 0 { -dy } else { dy };
+    let size = 80 - d * 36 / 68;
+    if delay < 0 { return size as usize; }
+    let m = smoothstep(phase as i32 * 2 - delay);
+    (size * m / 256) as usize
+}
+
+/// Resample a 40x40 cached RGB565 thumbnail into the visible rows only.
+pub fn sleeve(px: &mut [u16], src: &[u16], top: i32, y: i32, size: usize)
+    requires { (length px.old ≡ 3200) × (length src.now ≡ 1600) × (2 ≤ size) × (size ≤ 80) }
+    ensures { length px.new ≡ 3200 }
+{
+    let mut row: usize = 0;
+    let x = 54 - size / 2;
+    let step = 2621440 / size;
+    'rows: while row < 10 {
+        let line = top.wrapping_sub(y).wrapping_add(row as i32);
+        if line >= 0 && line < size as i32 {
+            let sy = line as usize * 40 / size;
+            let base = if sy < 40 { sy * 40 } else { 1560 };
+            let out = row * 320 + x;
+            let mut j: usize = 0;
+            'columns: while j < size {
+                let sx = j.wrapping_mul(step) >> 16;
+                px[out + j] = src[base + if sx < 40 { sx } else { 39 }];
+                j += 1;
+            }
+        }
+        row += 1;
+    }
+}

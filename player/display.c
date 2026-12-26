@@ -74,7 +74,8 @@ static void text(Canvas *c, int x, int y, int end, int w, Color color, const cha
                              mono12, sizeof mono12, atlas, atlas_len, scroll_x, scrolling,
                              pending, 128);
     // Glyphs that neither atlas has come from EchoPod's international faces.
-    int h = (w == 12 && mono12[sizeof mono12-1] ? 12 : w == 12 ? 10 : w) * 2;
+    // Both larger faces belong to the same CRC-checked resident image.
+    int h = ((const volatile uint8_t *)mono10)[sizeof mono10-1] ? w*2 : 16;
     for (uint32_t i = 0; i < found; ++i) {
         char single[5] = {0};
         utf8_put(single, pending[2*i]);
@@ -780,8 +781,7 @@ void draw_boot(uint32_t age)
     }
     uint8_t light[184];
     rt_boot_light(light, sizeof light, age, BOOT_MS);
-    unsigned last=age*(logged-1)/(BOOT_MS-65);
-    if (last>=logged) last=logged-1;
+    unsigned last=rt_log_index(age,logged,BOOT_MS-65);
     for (int y = 0; y < 170; y += STRIP) {
         pixels=stage+320*(y%BATCH_ROWS);
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});

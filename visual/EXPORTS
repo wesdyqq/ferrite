@@ -13,3 +13,9 @@ visual::art::boot_light
 visual::art::boot_rows
 visual::art::eye
 visual::art::changed_rows
+visual::reel::phase
+visual::reel::reel_ms
+visual::reel::label_fade
+visual::reel::log_index
+visual::reel::sleeve_size
+visual::reel::sleeve
