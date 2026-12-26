@@ -6,7 +6,7 @@
 <h1 align="center">Ferrite</h1>
 <p align="center">
   Folder-first music firmware for the <strong>SNOWSKY Echo Mini · 8 GB</strong><br>
-  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.6.0-re-rendering"><strong>Download 0.6.0-re:rendering</strong></a> ·
+  <a href="https://github.com/wesdyqq/ferrite/releases/tag/v0.7.0"><strong>Download 0.7.0</strong></a> ·
   <a href="docs/INSTALL.md">Installation &amp; recovery</a> ·
   <a href="#controls">Controls</a> ·
   <a href="docs/BUILD.md">Build from source</a> ·
@@ -15,10 +15,10 @@
 
 Open a folder, choose a track and press Play. Ferrite reads the internal drive or microSD directly, in filesystem order. There’s no library scan to wait for. On the next boot, your last track opens paused at the saved position.
 
-**0.7.0 · unreleased test build:** [changes, benchmarks, proof limits and hardware checklist](docs/NEXT.md). **Albums** is first in the main menu. Ferrite builds the catalogue and caches covers in the background. **Settings → Ferrite Fetch** shows album and song totals across internal storage and microSD. After changing music or swapping cards, **hold Play in Albums** to refresh. Hold Menu to switch between albums and artists. Play on an artist jumps to their first album; Play on an album starts its queue. Folder browsing works independently. The physical checks below apply only to the released version.
+**[New in 0.7.0](docs/NEXT.md):** **Albums** is first in the main menu. Ferrite builds the catalogue and caches covers in the background. **Settings → Ferrite Fetch** shows album and song totals across internal storage and microSD. After changing music or swapping cards, **hold Play in Albums** to refresh. Hold Menu to switch between albums and artists. Play on an artist jumps to their first album; Play on an album starts its queue. Folder browsing works independently.
 
 > [!IMPORTANT]
-> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.6.0 has been tested in SDL and EchoEmu, and the maintainer has run it on a physical Echo Mini 8 GB, including USB DAC and Bluetooth audio. Mask ROM recovery is still unverified.
+> **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.7.0 passed SDL and EchoEmu checks. The maintainer confirmed testing on the player. Mask ROM recovery is still unverified.
 
 ## Now playing
 
@@ -37,7 +37,7 @@ Choose **Album cover** for embedded artwork or a local `cover.jpg` / `cover.png`
 | Display | 320 × 170 RGB565 · adjustable brightness · 15 s, 30 s, 1 min, 2 min or always on |
 | Storage | USB mass storage · settings, favorites and resume position in `/.ferrite/` on the internal drive |
 
-### Connections in 0.6.0
+### Connections
 
 **USB:** when a host is detected, select **File transfer**, **USB DAC** or **Charge only** with − / + and confirm with Play. Back or a 30-second timeout selects charging. A charger without a data host needs no selection. In DAC mode, select **Ferrite** as your sound output (44.1/48 kHz, 16/24-bit). Use − / + for the separate DAC volume, Play for pause/resume, Menu for next, Back for previous, and hold Back to exit.
 
