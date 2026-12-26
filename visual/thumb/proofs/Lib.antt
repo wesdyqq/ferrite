@@ -1,5 +1,14 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 pub mod Leaf
+from Rattle.core.specs.Lemmas.Auto use auto
+from std.List use append_assoc
+from Rattle.thumb.crate.needs use block-returns-clause-simulation-goal
+from Rattle.thumb.specs.Block use certify
+
+pub block-returns-clause-simulation {𝓁} : block-returns-clause-simulation-goal {𝓁}
+block-returns-clause-simulation known =
+    certify known.args.ops.now known.encode.result known.encode.ensures.value
+
+pub ruleset default_tactic = (auto, append_assoc)

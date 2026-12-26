@@ -2,6 +2,7 @@ load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library")
 
 rattle_library(
     name = "thumb",
+    deps = ["@rattle//library/std"],
     specs = glob(["specs/**/*.antt"]),
     proofs = glob(["proofs/**/*.antt"]),
 )

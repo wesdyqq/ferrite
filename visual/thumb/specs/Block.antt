@@ -1,0 +1,150 @@
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌*◌
+from Rattle.thumb.types use Op, Add, Sub, Mul
+from Rattle.thumb.specs.Encoding use program
+from RattleIntegers.Integer use ℤ, modulo, ◌+ℤ◌, ◌-ℤ◌, ◌*ℤ◌
+from RattleLanguage.Syntax use BinaryOp, u32, add, sub, mul, wrapping, strict
+from RattleLanguage.Value use Value, int, from_bits, fits
+from RattleLanguage.Operators use binary_value, exact
+from RattleLanguage.Proofs.Value use from_bits-to_bits
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none, none-ne-some
+from std.Path use refl, ◌≡◌, ◌∙◌, ap, sym
+from native.List use length
+
+-- Normal form: the only live assignment is acc := op(acc, arg).
+abbrev pub mir : Op → BinaryOp
+mir Add = add wrapping
+mir Sub = sub wrapping
+mir Mul = mul wrapping
+
+abbrev pub unpack : Option Value → Option ℤ
+unpack (some (int u32 x)) = some x
+unpack _ = none
+
+abbrev pub source : List Op → List BinaryOp
+source [] = []
+source (op ∷ ops) = mir op ∷ source ops
+
+abbrev pub eval : List BinaryOp → Option ℤ → ℤ → Option ℤ
+eval [] a _ = a
+eval (_ ∷ _) none _ = none
+eval (op ∷ ops) (some a) b =
+    eval ops (unpack (binary_value op (int u32 a) (int u32 b))) b
+
+-- Code is a separate immutable stream. pc points to the next fetch.
+-- other contains r2..r12; flags are dead on exit and never read here.
+pub record State : Type 0 where
+  pub acc : ℤ
+  pub arg : ℤ
+  pub other : ℕ → ℤ
+  pub sp : ℕ
+  pub lr : ℕ
+  pub pc : ℕ
+  pub memory : ℕ → ℕ
+
+abbrev pub low : ℤ → ℤ
+low n = from_bits u32 (modulo n 4294967296)
+
+abbrev pub advance : State → ℤ → State
+advance s x = record s { acc = low x; pc = s.pc + 2 }
+
+-- Little-endian fetch. Refuse truncation, unknown halfwords, a missing
+-- return, a non-Thumb return or any bytes after the return.
+abbrev pub execute : List ℕ → State → Option State
+execute [] _ = none
+execute (_ ∷ []) _ = none
+execute (lo ∷ hi ∷ rest) s =
+    let h = lo + 256 * hi in
+    cond (eqb h 6208) (execute rest (advance s (s.acc +ℤ s.arg)))
+    (cond (eqb h 6720) (execute rest (advance s (s.acc -ℤ s.arg)))
+    (cond (eqb h 17224) (execute rest (advance s (s.acc *ℤ s.arg)))
+    (cond (eqb h 18288)
+      (elim rest [ [] ↦ cond (eqb (s.lr % 2) 1) (some (record s { pc = s.lr - 1 })) none
+                 | _ ∷ _ ↦ none ]) none)))
+
+abbrev pub finish : State → Option ℤ → Option State
+finish s none = none
+finish s (some x) = some (record s { acc = x; pc = s.lr - 1 })
+
+pub correct : (ops : List Op) (s : State) → s.lr % 2 ≡ 1 →
+    execute (program ops) s ≡ finish s (eval (source ops) (some s.acc) s.arg)
+correct [] s thumb = rw thumb refl
+correct (Add ∷ ops) s thumb = correct ops (advance s (s.acc +ℤ s.arg)) thumb
+correct (Sub ∷ ops) s thumb = correct ops (advance s (s.acc -ℤ s.arg)) thumb
+correct (Mul ∷ ops) s thumb = correct ops (advance s (s.acc *ℤ s.arg)) thumb
+
+-- Rule out a vacuous simulation in which both evaluators fail.
+pub defined : (ops : List Op) (a b : ℤ) →
+    (x : ℤ) × (eval (source ops) (some a) b ≡ some x)
+defined [] a b = (a, refl)
+defined (Add ∷ ops) a b = defined ops (low (a +ℤ b)) b
+defined (Sub ∷ ops) a b = defined ops (low (a -ℤ b)) b
+defined (Mul ∷ ops) a b = defined ops (low (a *ℤ b)) b
+
+-- Instantiating emitted with the result of block uses its checked postcondition.
+pub preserves : (ops : List Op) (emitted : List ℕ) → emitted ≡ program ops →
+    (s : State) → s.lr % 2 ≡ 1 →
+    (x : ℤ) × (eval (source ops) (some s.acc) s.arg ≡ some x) ×
+      (execute emitted s ≡ some (record s { acc = x; pc = s.lr - 1 }))
+preserves ops emitted emitted_ok s thumb =
+    let result = defined ops s.acc s.arg in
+    (result.0, result.1, ap (λ bs. execute bs s) emitted_ok ∙
+        correct ops s thumb ∙ ap (finish s) result.1)
+
+pub size : (ops : List Op) → length (program ops) ≡ 2 * length ops + 2
+size [] = refl
+size (Add ∷ ops) = omega (size ops)
+size (Sub ∷ ops) = omega (size ops)
+size (Mul ∷ ops) = omega (size ops)
+
+abbrev pub checked : List Op → List BinaryOp
+checked [] = []
+checked (Add ∷ ops) = add strict ∷ checked ops
+checked (Sub ∷ ops) = sub strict ∷ checked ops
+checked (Mul ∷ ops) = mul strict ∷ checked ops
+
+failed : (ops : List BinaryOp) → (b : ℤ) → eval ops none b ≡ none
+failed [] b = refl
+failed (_ ∷ _) b = refl
+
+-- A fault at any intermediate assignment cannot be hidden by later arithmetic.
+step : (ops : List BinaryOp) (z b x : ℤ) →
+    eval ops (unpack (exact u32 z)) b ≡ some x →
+    eval ops (some (low z)) b ≡ some x
+step ops z b x ok = go (fits u32 z) refl ok
+  where
+    go : (f : Bool) → fits u32 z ≡ f →
+        eval ops (unpack (cond f (some (int u32 z)) none)) b ≡ some x →
+        eval ops (some (low z)) b ≡ some x
+    go true h e = ap (λ a. eval ops (some a) b) (from_bits-to_bits u32 z h) ∙ e
+    go false _ e = absurd (none-ne-some x (sym (failed ops b) ∙ e))
+
+pub agrees : (ops : List Op) (a b x : ℤ) →
+    eval (checked ops) (some a) b ≡ some x →
+    eval (source ops) (some a) b ≡ some x
+agrees [] a b x ok = ok
+agrees (Add ∷ ops) a b x ok = agrees ops (low (a +ℤ b)) b x (step (checked ops) (a +ℤ b) b x ok)
+agrees (Sub ∷ ops) a b x ok = agrees ops (low (a -ℤ b)) b x (step (checked ops) (a -ℤ b) b x ok)
+agrees (Mul ∷ ops) a b x ok = agrees ops (low (a *ℤ b)) b x (step (checked ops) (a *ℤ b) b x ok)
+
+pub strict_correct : (ops : List Op) (emitted : List ℕ) → emitted ≡ program ops →
+    (s : State) → s.lr % 2 ≡ 1 → (x : ℤ) →
+    eval (checked ops) (some s.acc) s.arg ≡ some x →
+    execute emitted s ≡ some (record s { acc = x; pc = s.lr - 1 })
+strict_correct ops emitted h s thumb x ok =
+    ap (λ bs. execute bs s) h ∙ correct ops s thumb ∙ ap (finish s) (agrees ops s.acc s.arg x ok)
+
+abbrev pub Simulation : List Op → List ℕ → Type 0
+Simulation ops code =
+    (length code ≡ 2 * length ops + 2) ×
+    ((s : State) → s.lr % 2 ≡ 1 →
+        (x : ℤ) × (eval (source ops) (some s.acc) s.arg ≡ some x) ×
+        (execute code s ≡ some (record s { acc = x; pc = s.lr - 1 }))) ×
+    ((s : State) → s.lr % 2 ≡ 1 → (x : ℤ) →
+        eval (checked ops) (some s.acc) s.arg ≡ some x →
+        execute code s ≡ some (record s { acc = x; pc = s.lr - 1 }))
+
+pub certify : (ops : List Op) (code : List ℕ) → code ≡ program ops → Simulation ops code
+certify ops code h = (ap length h ∙ size ops, preserves ops code h, strict_correct ops code h)

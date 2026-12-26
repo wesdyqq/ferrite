@@ -1,6 +1,29 @@
+use thumb::Op;
+
+#[unconfined]
+fn dump(ops: &[Op]) {
+    let code = thumb::block(ops);
+    for &byte in &code {
+        print!("{} ", byte);
+    }
+    println!();
+}
+
 #[unconfined]
 fn main() {
     println!("{}", thumb::leaf(0));
     println!("{}", thumb::leaf(1));
     println!("{}", thumb::leaf(2));
+    dump(&[]);
+    let ops = [Op::Add, Op::Sub, Op::Mul];
+    for &a in &ops {
+        dump(&[a]);
+        for &b in &ops {
+            dump(&[a,b]);
+            for &c in &ops {
+                dump(&[a,b,c]);
+            }
+        }
+    }
+    dump(&[Op::Mul; 64]);
 }

@@ -1,3 +1,7 @@
+pub mod Encoding
+pub mod Block
+pub from Rattle.thumb.specs.Block use Simulation
+pub from Rattle.thumb.specs.Encoding use program, bytes
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
 from native.Bool use eqb
 from std.Bool use cond

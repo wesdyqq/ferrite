@@ -80,6 +80,7 @@ The first volume tap leaves the level unchanged. The panel closes after three se
 | Path | Responsibility |
 |---|---|
 | [`src/player.rt`](src/player.rt) | Rattle decisions for input, navigation, queues, sleep and frame scheduling |
+| [`visual/thumb`](visual/thumb/README.md) | Experimental Rattle byte emitter and AnTT proof for straight-line u32 accumulator blocks |
 | [`player/`](player) | C application, display, artwork, DSP visualization, translations and storage |
 | [`tools/`](tools) | MIR-to-LLVM translation, language packs and font generation |
 | [`CMakeLists.txt`](CMakeLists.txt) | Integration with the pinned EchoPod engine and image packer |

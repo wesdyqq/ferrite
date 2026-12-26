@@ -1,5 +1,39 @@
 #![total]
 
+#[derive(Clone, Copy)]
+pub enum Op { Add, Sub, Mul }
+
+// Each MIR assignment consumes the preceding result and the original r1.
+// Write bytes explicitly so the host's endianness is irrelevant.
+fn instruction(op: Op, out: &mut Vec<u8>)
+    ensures { out.new ≡ out.old ++ specs.bytes op }
+{
+    match op {
+        Op::Add => { out.push(0x40); out.push(0x18); }
+        Op::Sub => { out.push(0x40); out.push(0x1a); }
+        Op::Mul => { out.push(0x48); out.push(0x43); }
+    }
+}
+
+fn encode(ops: &[Op]) -> Vec<u8>
+    ensures { result ≡ specs.program ops.now }
+{
+    let mut out = Vec::new();
+    for &op in ops {
+        instruction(op, &mut out);
+    }
+    out.push(0x70);
+    out.push(0x47);
+    out
+}
+
+pub fn block(ops: &[Op]) -> Vec<u8>
+    ensures layout { result ≡ specs.program ops.now }
+    ensures simulation { specs.Simulation ops.now result }
+{
+    encode(ops)
+}
+
 // Normalized wrapping u32 BinaryOp with arguments in r0,r1, result in r0.
 // Return the two Thumb halfwords packed in little-endian instruction order.
 // Zero means unsupported: never install that value as code.

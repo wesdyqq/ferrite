@@ -37,7 +37,7 @@ Limits: 10,000 songs, 1200 album groups, 14 open directory levels including root
 
 `make visual-proof` checks the Rattle visual contracts, including termination and bounds on the new loops. `make visual-check` compares retained behavior with the C reference and checks all 801 integer boot ages, clipped sleeves at sizes 2–80, mosaic tiles and missing resident fonts. Tests of pixel equivalence are separate from safety proofs.
 
-`cd visual && bazel build //thumb:emit` builds an experimental Rattle generator. Its total `leaf` maps three normalized op IDs to packed Thumb halfwords or returns zero for unsupported IDs. `thumb/proofs/Leaf.antt` relates the modeled result for each encoding to `RattleLanguage.Operators.binary_value` for wrapping u32 add/sub/mul. Inputs occupy r0/r1. The model observes r0 and recognizes the BX LR suffix. It trusts the instruction interpretation. It does not formalize flags, PC transitions, memory, stack, branches, register allocation, interrupts, AAPCS calls, MIR parsing, linking or the C boundary. Proof checking trusts AnTT and Rattle's logic and toolchain. The printing driver and Unicorn are outside the equivalence statement. No firmware function has been switched over; the existing LLVM translators remain trusted.
+`make thumb-proof` checks the [experimental byte emitter](../visual/thumb/README.md). Its `block` contract relates the emitted bytes to normalized MIR u32 accumulator chains of any length. It covers wrapping operations and successful strict evaluations, return through odd LR and preservation of the modeled frame. `make thumb-check` also runs 42,476 block executions in Unicorn. The production LLVM path is unchanged.
 
 ## Measurements
 
@@ -86,9 +86,7 @@ make device sim visual-check visual-proof usb-check
 .venv/bin/python tools/sim_bench.py /path/to/built/933eb6a
 .venv/bin/python tools/reel_bench.py /path/to/built/933eb6a
 .venv/bin/python tools/boot_preview.py
-(cd visual && bazel build //thumb:emit)
-export PYTHONPATH=../echoemu:../echoemu/ferrite/tools
-../echoemu/.venv/bin/python tools/thumb_check.py
+make thumb-check
 make board-check
 ```
 

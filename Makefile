@@ -65,7 +65,13 @@ build/visual-host.o: build/visual-host.ll
 	opt -passes='default<O2>' $< -o build/visual-host.bc
 	llc -mtriple=x86_64-linux-gnu -relocation-model=pic -O2 -filetype=obj build/visual-host.bc -o $@
 
-.PHONY: visual-proof visual-check board-check usb-check
+.PHONY: visual-proof visual-check board-check usb-check thumb-proof thumb-check
+thumb-proof:
+	cd visual && bazel build //thumb:emit
+
+thumb-check: thumb-proof
+	../echoemu/.venv/bin/python tools/thumb_check.py
+
 usb-check: device
 	$(CC) -O2 -Wall -Wextra -I$(ENGINE)/platform/device/logic/include tools/usb_identity.c \
 	    build/device/ferrite_usb_device.c build/device/ferrite_msc.c \

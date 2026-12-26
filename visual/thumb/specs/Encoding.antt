@@ -1,0 +1,12 @@
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌, ◌++◌
+from Rattle.thumb.types use Op, Add, Sub, Mul
+
+abbrev pub bytes : Op → List ℕ
+bytes Add = [ 64, 24 ]
+bytes Sub = [ 64, 26 ]
+bytes Mul = [ 72, 67 ]
+
+abbrev pub program : List Op → List ℕ
+program [] = [ 112, 71 ]
+program (op ∷ rest) = bytes op ++ program rest
