@@ -514,14 +514,14 @@ static void playing(Canvas *c, const View *v)
 
 static void fetch(Canvas *c,const View *v)
 {
-    eye(c,7,50);
+    eye(c,7,12);
     char buf[40];
     for (unsigned i=0;i<2;i++) {
         char *p=append(buf,i ? "Songs  " : "Albums ");
         unsigned n=album_total(i);
         if (n==UINT32_MAX) append(p,"--");
         else number(p,n);
-        text(c,9,5+i*18,132,8,WHITE,buf);
+        text(c,9,89+i*18,132,8,WHITE,buf);
     }
 #ifdef __arm__
     if (v->scope_fps) {

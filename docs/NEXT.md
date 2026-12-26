@@ -2,7 +2,9 @@
 
 No release or hardware sign-off. The container is dated 2026-12-26. Identify the test build by SHA-256:
 
-`ee236febc43300cbb36783152e550427843cd2b6385abc0cb903e33beda95db0`
+`7e239ce8ba39c6f155a128a8c8a47ee50ba44c46a3d8aa38b9b7d62e55bf3b5f`
+
+The Fetch counters sit below the logo in the left column. SDL and USB checks were rerun after this layout change. EchoEmu measurements below predate it.
 
 This revision replaces the walk on every boot with a committed directory and adds persistent 64×64 art. The first open upgrades the old cache. Hold Play in Albums to refresh manually.
 
