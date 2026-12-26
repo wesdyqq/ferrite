@@ -64,7 +64,13 @@ build/visual-host.o: build/visual-host.ll
 	opt -passes='default<O2>' $< -o build/visual-host.bc
 	llc -mtriple=x86_64-linux-gnu -relocation-model=pic -O2 -filetype=obj build/visual-host.bc -o $@
 
-.PHONY: visual-proof visual-check board-check
+.PHONY: visual-proof visual-check board-check usb-check
+usb-check: device
+	$(CC) -O2 -Wall -Wextra -I$(ENGINE)/platform/device/logic/include tools/usb_identity.c \
+	    build/device/ferrite_usb_device.c build/device/ferrite_msc.c \
+	    $(ENGINE)/platform/device/logic/usb_audio.c -o build/usb-identity
+	build/usb-identity
+	$(PYTHON) -c 'from pathlib import Path; b=Path("build/device/HIFIEC90.IMG").read_bytes().lower(); assert all("$(notdir $(ENGINE))".encode(enc) not in b for enc in ("ascii","utf-16le"))'
 board-check:
 	mkdir -p build/bench070
 	sed -e 's/FRT060/FRT070/g' -e 's/6 << 16/7 << 16/g' ../echoemu/ferrite/tools/device_check.py > build/bench070/device_check.py

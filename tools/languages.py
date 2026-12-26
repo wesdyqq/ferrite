@@ -105,6 +105,18 @@ def main():
     target = out/"core/strings_all.def"
     if not target.exists() or target.read_text()!=header:
         target.write_text(header)
+    # Keep every additional ELNG slot valid, including those outside the UI.
+    for path in (SOURCE/'.deps/echopod/src/lang/packs').glob('*.bin'):
+        if path.stem in LANGS:
+            continue
+        blob=path.read_bytes()
+        if not blob.startswith(b'ELNG'):
+            raise ValueError(path)
+        body=blob[:-4].replace(b'EchoPod',b'Ferrite')
+        digest=2166136261
+        for b in body:
+            digest=((digest^b)*16777619)&0xffffffff
+        (out/path.name).write_bytes(body+pack('<I',digest))
     for i,lang in enumerate(LANGS):
         blob = bundle(ids,words,glyphs,i)
         (out/f"{lang}.bin").write_bytes(blob)
