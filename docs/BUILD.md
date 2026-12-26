@@ -22,7 +22,7 @@ make device
 sha256sum build/device/HIFIEC90.IMG
 ```
 
-`RATTLE_DIR` defaults to `../rattle/rattle`. Override it with `make device RATTLE_DIR=/path/to/rattle/rattle`. Put the Arm tools on `PATH`. `JOBS` controls Ninja parallelism, default 6.
+`RATTLE_DIR` defaults to `../rattle/rattle`. Override it with `make device RATTLE_DIR=/path/to/rattle/rattle`. Put the Arm tools on `PATH`. `JOBS` controls Ninja parallelism, default 6. The current development target is 0.7.0 (FRT070) for Echo Mini 8 GB. See [the test notes](NEXT.md) for the catalogue builder, optional ARM experiments and hardware checks.
 
 `make visual-proof` checks the visual subsystem's proofs. It needs [Bazelisk](https://github.com/bazelbuild/bazelisk) on `PATH` as `bazel`; [`visual/.bazelversion`](../visual/.bazelversion) pins Bazel. `make visual-check` compares the Rattle visual code with the 0.5.0 C on the host. The device and desktop builds do not need Bazel: they compile the same MIR that the proof covers, with `llvm`'s `opt` and `llc` (LLVM 23).
 

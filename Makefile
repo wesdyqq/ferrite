@@ -7,7 +7,7 @@ ENGINE := .deps/echopod
 REV := a2f48f041e36f9ddc79a0ab2150e5d896b38b142
 export PATH := $(CURDIR)/.venv/bin:$(HOME)/.cache/ferrite-arm/usr/bin:$(PATH)
 JOBS ?= 6
-FERRITE_DATE ?= 2026-12-23
+FERRITE_DATE ?= 2026-12-26
 MOTION ?= ON
 
 .PHONY: all engine device sim clean FORCE
@@ -64,7 +64,13 @@ build/visual-host.o: build/visual-host.ll
 	opt -passes='default<O2>' $< -o build/visual-host.bc
 	llc -mtriple=x86_64-linux-gnu -relocation-model=pic -O2 -filetype=obj build/visual-host.bc -o $@
 
-.PHONY: visual-proof visual-check
+.PHONY: visual-proof visual-check board-check
+board-check:
+	mkdir -p build/bench070
+	sed -e 's/FRT060/FRT070/g' -e 's/6 << 16/7 << 16/g' ../echoemu/ferrite/tools/device_check.py > build/bench070/device_check.py
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tools/charge_check.py
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P ../echoemu/ferrite/tools/power_check.py
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P ../echoemu/ferrite/tools/board_probe.py --steps 235000000
 visual-proof:
 	cd visual && bazel build //:visual
 

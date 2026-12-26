@@ -529,7 +529,7 @@ static void fetch(Canvas *c,const View *v)
         if (y>=c->bounds.y+STRIP || y+16<=c->bounds.y) continue;
         char *p=buf;
         switch (i) {
-        case 0: append(p,"Ferrite 0.6.0"); break;
+        case 0: append(p,"Ferrite 0.7.0"); break;
         case 1: append(p,"SNOWSKY Echo Mini"); break;
         case 2: append(p,"RKnanoD / Cortex-M3"); break;
         case 3: append(p,"ARMv7-M / Thumb-2"); break;
@@ -557,7 +557,7 @@ static void fetch(Canvas *c,const View *v)
             p=append(p,"BAT ");
             if (v->battery.known) p=append(number(p,v->battery.percent),"%");
             else p=append(p,"--");
-            append(p,"  FRT060");
+            append(p,"  FRT070");
             break;
         default: elapsed_text(append(p,"up   "),hal_clock_milliseconds()/1000);
         }

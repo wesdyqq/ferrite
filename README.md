@@ -15,6 +15,8 @@
 
 Open a folder, choose a track and press Play. Ferrite reads the internal drive or microSD directly, in filesystem order. There’s no library scan to wait for. On the next boot, your last track opens paused at the saved position.
 
+**0.7.0 · unreleased test build:** [changes, benchmarks, proof limits and hardware checklist](docs/NEXT.md). Hold Power to start even with a cable attached. For the new **Albums** entry, run `.venv/bin/python tools/library.py /mount/internal --card /mount/card` on the computer after copying music (omit `--card` for internal only). Safely eject both drives. In Albums, hold Menu to switch between album and artist indexes. Play on an artist jumps to their first album; Play on an album starts its queue. Folder browsing works without the index. The physical checks below apply only to the released version.
+
 > [!IMPORTANT]
 > **8 GB model only.** The 512 MB player uses a different firmware family. Read the [recovery instructions](docs/INSTALL.md#recovery) and back up your files before installing. Version 0.6.0 has been tested in SDL and EchoEmu, and the maintainer has run it on a physical Echo Mini 8 GB, including USB DAC and Bluetooth audio. Mask ROM recovery is still unverified.
 

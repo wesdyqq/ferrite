@@ -1,5 +1,7 @@
 # Ferrite 0.6.0-re:rendering · FRT060
 
+For changes after the release, see [the development notes](NEXT.md). The current build places mono10 and mono12 in resident storage and retains mono8 as a fallback. The original size table below predates the final release link; use the reproduced baseline in NEXT.md for comparisons.
+
 ## Two targets, one player
 
 [`src/player.rt`](../src/player.rt) contains the small integer decisions shared by the device and SDL. Rattle emits binary MIR. [`tools/thumb.py`](../tools/thumb.py) translates a restricted subset of MIR `178810e5606b0129` to LLVM IR. LLVM emits a Cortex‑M3 Thumb‑2 object or an x86‑64 host object. This translation is outside Rattle’s verified backend; the firmware has no AnTT proof.
