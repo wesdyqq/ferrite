@@ -19,3 +19,4 @@ visual::reel::label_fade
 visual::reel::log_index
 visual::reel::sleeve_size
 visual::reel::sleeve
+visual::reel::tile

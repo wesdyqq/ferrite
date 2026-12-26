@@ -6,7 +6,6 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
 import wave
-from library import build
 
 
 def link(root):
@@ -61,7 +60,6 @@ with TemporaryDirectory() as d:
             with wave.open(str(album/f'{i}.wav'),'wb') as w:
                 w.setparams((2,2,44100,0,'NONE',''))
                 w.writeframes(bytes(44100*4))
-    build(root,cache=Path(d)/'cache')
     for i,base in enumerate((Path(sys.argv[1]).resolve(),Path.cwd())):
         binary=link(base)
         bench(binary,'play,play,play',root)

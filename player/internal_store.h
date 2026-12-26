@@ -1,6 +1,22 @@
 // Included after board/storage.c: use the same mounted volume and cache as
 // playback. Never give other HAL clients a writable internal BlockDevice.
 #include <string.h>
+// Only this cache may grow. Restore the read-only volume on every exit.
+bool index_write(uint32_t offset,const void *data,uint32_t size);
+bool index_write(uint32_t offset,const void *data,uint32_t size)
+{
+    FatVolume *v=mounted(INTERNAL_VOLUME);
+    if (!v) return false;
+    const char *path="/.ferrite/index.bin";
+    FatFile f;
+    v->device.write=emmc_volume_write;
+    if (!fat_open(v,path,&f)) fat_reserve(v,path,65536);
+    if (fat_open(v,path,&f) && f.size<offset+size)
+        fat_grow(v,path,(offset+size+65535)&~65535u);
+    bool ok=fat_open(v,path,&f) && fat_write(v,&f,offset,data,size);
+    v->device.write=NULL;
+    return ok;
+}
 bool ferrite_store(const char *path, const void *data, uint32_t size);
 bool ferrite_store(const char *path, const void *data, uint32_t size)
 {

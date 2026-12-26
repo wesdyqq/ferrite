@@ -33,6 +33,7 @@ static bool booting, halting, final_frame;
 bool ferrite_usb_blocked(void);
 bool ferrite_usb_blocked(void) { return parked || halting; }
 static bool media_interrupted;
+static bool browsing_art;
 static uint32_t sequence_start, next_frame;
 static unsigned frame_phase;
 static uint32_t scope_start, scope_last, scope_frames;
@@ -90,7 +91,7 @@ static bool path_join(char *out, const char *dir, const char *name)
     return true;
 }
 
-static bool music(const char *name)
+bool music(const char *name)
 {
     const char *ext = NULL;
     for (; *name; ++name) if (*name == '.') ext = name + 1;
@@ -326,6 +327,8 @@ static bool start_track(const char *path, unsigned index, bool show)
         return false;
     }
     if (!resume) {
+        browsing_art=false;
+        album_abort();
         cancel_media();
         if (track != path) copy(track,path);
         reset_scope();
@@ -642,6 +645,7 @@ void app_wake(void)
 void app_release_audio(void)
 {
     album_close();
+    album_count=0;
     if (view.screen==ALBUMS || (view.screen==PLAYING && previous_screen==ALBUMS))
         view.scanning=true;
     media_interrupted|=cancel_media();
@@ -886,36 +890,18 @@ void act(enum Command cmd)
     }
 }
 
-// Keep startup-only strings in the checked overlay. boot_record copies them
-// while the overlay is mapped, before app_startup_return releases it.
-#ifdef ECHO_STARTUP_SECTIONS
-#define INIT_TEXT __attribute__((section(".startup.text.messages")))
-#else
-#define INIT_TEXT
-#endif
-#define INIT_LOG(label,n) do { static const char msg[] INIT_TEXT=label; boot_record(msg,n); } while (0)
 static ECHO_STARTUP_CODE void init(void)
 {
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
-    INIT_LOG("pm: savings applied",UINT32_MAX);
     hal_system_set_usb_mode(HAL_USB_MODE_STORAGE);
-    INIT_LOG("usb: storage default",UINT32_MAX);
     hal_system_set_usb_prompt(true);
-    INIT_LOG("usb: host prompt enabled",UINT32_MAX);
     hal_system_set_dac_volume(prefs.dac_level_plus_one ? prefs.dac_level_plus_one-1 : 10);
-    INIT_LOG("uac1: volume configured",UINT32_MAX);
     hal_display_set_brightness(prefs.brightness);
-    INIT_LOG("pwm: brightness ",prefs.brightness);
     hal_audio_set_gain(HAL_AUDIO_GAIN_LOW);
-    INIT_LOG("audio: gain low",UINT32_MAX);
     hal_audio_set_balance(12);
-    INIT_LOG("audio: balance center",UINT32_MAX);
     hal_audio_set_output(HAL_AUDIO_OUTPUT_AUTO);
-    INIT_LOG("audio: output auto",UINT32_MAX);
     hal_audio_set_volume(prefs.level);
-    INIT_LOG("mixer: volume ",prefs.level);
     apply_eq();
-    INIT_LOG("eq: preset ",prefs.preset);
 }
 
 ECHO_STARTUP_ENTRY const AppStartup APP_STARTUP = {.magic = APP_STARTUP_MAGIC, .start = init};
@@ -926,11 +912,9 @@ void app_start(void)
 {
     album_count=0;
     boot_record("cpu0: MHz ", hal_system_clock_mhz());
-    boot_record("fb0: panel id ", hal_display_panel_id());
     close_scan(&browser);
     close_scan(&queue);
     state_load();
-    boot_record("stars: entries ",favorite_count());
     media_interrupted=false;
     restored = counting = saving = fav_queue = false;
     random_seed = hal_clock_microseconds() ^ prefs.listened_s;
@@ -939,7 +923,7 @@ void app_start(void)
     BOOT_LOG(startup_failed ? "init: invalid overlay" : "init: overlay loaded");
     if (!startup_failed) boot->start();
     app_startup_return();
-    BOOT_LOG("init: overlay released");
+    if (!startup_failed) BOOT_LOG("audio: mixer ready");
     bt_start();
     BOOT_LOG(prefs.bt_on ? "bt: power requested" : "bt: disabled");
     track[0] = 0;
@@ -952,21 +936,16 @@ void app_start(void)
     BOOT_LOG(loaded ? "i18n: pack loaded" : "i18n: fallback en");
     armed = false;
     view = (View){.level = prefs.level, .battery = hal_power_battery()};
-    boot_record("battery: mV ",view.battery.millivolts);
     scope_frames = 0;
     jack = hal_audio_jack();
-    boot_record("audio: jack ",jack);
     low_battery_init(&battery_guard);
-    BOOT_LOG("pm: battery guard ready");
     sources();
     BOOT_LOG("ui: sources ready");
     if (startup_failed) say(i18n_text(UI_START_FAILED));
     else if (!loaded) say(i18n_text(UI_BAD_LANGUAGE));
     hal_input_drop_presses();
-    BOOT_LOG("input: queue cleared");
     dark = true;
     app_wake();
-    BOOT_LOG("fb0: backlight on");
 }
 
 // Deadlines follow the clock, not the number of frames actually rendered.
@@ -1066,18 +1045,28 @@ void app_step(void)
         view.notice = NULL;
         dirty = true;
     }
-    if (status.state == HAL_AUDIO_PLAYING || queue.open || fav_remaining) last_active = now;
+    if (view.screen!=ALBUMS && browsing_art) {
+        album_abort();
+        if (view.track) read_media(track);
+        browsing_art=false;
+    }
+    if (status.state == HAL_AUDIO_PLAYING || queue.open || fav_remaining ||
+        (view.screen==ALBUMS && view.scanning)) last_active = now;
     if (usb_choosing()) return;
     unsigned idle = idle_action(now-last_input, now-last_active, view.battery.usb_power, ferrite_screen_timeout());
     if (idle == 2) { power_down(); return; }
     if (idle && !dark) blank();
-    if (dark || usb_notice) { dirty = false; return; }
-    if (view.screen==ALBUMS && !queue.open && !fav_remaining &&
+    if (!usb_notice && view.screen==ALBUMS && !queue.open && !fav_remaining) {
 #ifdef __arm__
-        (!counting || hal_audio_stats().buffered_ms>=60) &&
+        if (!counting || hal_audio_stats().buffered_ms>=35)
 #endif
-        album_step(&view)) dirty=true;
-    if (!dirty && !queue.open && !fav_remaining &&
+        {
+            browsing_art=true;
+            if (album_step(&view)) dirty=true;
+        }
+    }
+    if (dark || usb_notice) { dirty = false; return; }
+    if (view.screen!=ALBUMS && !dirty && !queue.open && !fav_remaining &&
         media_step(counting,view.screen==PLAYING && prefs.art==1 && !view.volume_menu &&
                             (!counting || status.position_ms))) {
         dirty=view.screen==PLAYING && !view.volume_menu;
@@ -1147,7 +1136,8 @@ void app_show_notice(const char *title, const char *message)
 const FrameStats *app_frame_stats(void) { return &stats; }
 const char *app_screen_title(void) { return view.screen == PLAYING ? "Playing" : "Files"; }
 int app_screen_depth(void) { return (int)depth; }
-bool app_idle(void) { return (!browser.open || prefetched) && !queue.open && !fav_remaining && !dirty; }
+bool app_idle(void) { return !(view.screen==ALBUMS && view.scanning && !parked) &&
+    (!browser.open || prefetched) && !queue.open && !fav_remaining && !dirty; }
 bool app_charging(void) { return parked; }
 
 // The storage overlay does not own the Ferrite journals.

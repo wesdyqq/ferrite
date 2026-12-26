@@ -751,12 +751,12 @@ void draw_message(const char *title, const char *message)
 // of the distance field, built by walking the integer circle boundaries.
 static void distances(uint8_t *field) { rt_distances(field, 85*160); }
 
-static struct { char stamp[16], message[40]; } boot_log[32];
+static struct { char stamp[16], message[40]; } boot_log[12];
 static unsigned logged;
 
 void boot_record(const char *event,uint32_t value)
 {
-    if (logged>=32) return;
+    if (logged>=12) return;
     unsigned ms=hal_clock_milliseconds();
     char *p=boot_log[logged].stamp;
     *p++='[';
@@ -781,7 +781,7 @@ void draw_boot(uint32_t age)
     }
     uint8_t light[184];
     rt_boot_light(light, sizeof light, age, BOOT_MS);
-    unsigned last=rt_log_index(age,logged,BOOT_MS-65);
+    unsigned last=rt_log_index(age,logged,BOOT_MS-160);
     for (int y = 0; y < 170; y += STRIP) {
         pixels=stage+320*(y%BATCH_ROWS);
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
@@ -790,7 +790,7 @@ void draw_boot(uint32_t age)
             box(&c, 6, 6, 96, 26, BLACK);
             text(&c, 10, 7, 103, 12, WHITE, "Ferrite");
         }
-        for (unsigned i=0;i<4 && i<=last;i++) {
+        for (unsigned i=0;i<3 && i<=last;i++) {
             int line=151-17*(int)i;
             if (line>=y+STRIP || line+16<=y) continue;
             const char *stamp=boot_log[last-i].stamp,*msg=boot_log[last-i].message;

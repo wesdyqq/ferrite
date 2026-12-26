@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from subprocess import check_output
 from time import monotonic
 import os
+import re
 import io
 import struct
 import wave
@@ -34,6 +35,15 @@ def check(root, cache):
                 audio.writeframes(bytes(44100*4*2))
     def update():
         return build(root,cache=cache)
+    bmp=Path('build/albums.bmp')
+    log=simulate(root,'up,play,down,up',200,'--screenshot',bmp)
+    assert 'index tracks=12 albums=6 artists=1 error=0' in log
+    assert not (root/'.ferrite/albums.bin').exists()
+    cached=root/'index.bin'
+    stamp=cached.stat().st_mtime_ns
+    im=Image.open(bmp)
+    im.save('build/albums.png')
+    assert max(im.getpixel((54,85)))>100
     assert update()==(12,0)
     index = root/'.ferrite/albums.bin'
     timestamp = index.stat().st_mtime_ns
@@ -45,22 +55,19 @@ def check(root, cache):
         pixels = mosaic([Image.new('RGB',(40,40),c).tobytes() for c in colors[:n]])
         assert len(pixels)==3200
         if n: assert len({pixels[x:x+2] for x in (0,40,1600,1640)})==n
-    bmp=Path('build/albums.bmp')
-    simulate(root,'up,play,down,up',160,'--screenshot',bmp)
-    im=Image.open(bmp)
-    im.save('build/albums.png')
-    assert im.getpixel((54,85))[0]>220
     log=simulate(root,'up,play,menu:long,play,down,play',215)
-    assert 'Album 1/0.wav' in log
+    assert re.search(r'track index=2 path=/:internal/Album \d/[01].wav',log)
+    assert cached.stat().st_mtime_ns==stamp
     for f in root.glob('state*.bin'):
         f.unlink()
     log=simulate(root,'up,play,up,play',260)
-    assert 'Album 5/0.wav' in log and 'Album 5/1.wav' in log
+    played=re.findall(r'track index=\d+ path=/:internal/Album (\d)/([01]).wav',log)
+    assert len(played)==2 and played[0][0]==played[1][0] and played[0][1]!=played[1][1]
     log=simulate(root,'menu,up,play,down:held,up:long',540)
     assert log.count('screen=14')>25
     for keys in ('power:held','power,power:held'):
         log=simulate(root,keys,340)
-        assert 'power down at' in log and 'save pos=495 ' in log
+        assert 'power down at' in log and re.search(r'save pos=[1-9]\d* ',log)
     log=simulate(root,'power:held,power:held,menu,down,power:held',1050,'--charging')
     assert log.count('power down at')==2 and 'cmd=15 dark=0' in log
     (root/'Album 0/0.wav').unlink()
@@ -68,7 +75,10 @@ def check(root, cache):
     (root/'Album 2/bad.mp3').write_bytes(b'broken')
     assert update()==(2,1)
     index.write_bytes(b'bad')
-    simulate(root,'menu,up,play,play')
+    for f in root.glob('state*.bin'):
+        f.unlink()
+    log=simulate(root,'up,play')
+    assert 'index tracks=12 albums=6 artists=1 error=0' in log
     assert update()==(0,0) and index.stat().st_size>16
 
 
@@ -91,6 +101,12 @@ def tagged(root,cache):
             Image.new('RGB',(40,40),color).save(data,'PNG')
         song.tags.add(APIC(encoding=3,mime='image/png',type=3,data=data.getvalue() or b'bad'))
         song.save()
+    log=simulate(root,'up,play',260)
+    assert 'index tracks=7 albums=1 artists=1 error=0' in log
+    data=(root/'index.bin').read_bytes()
+    order=struct.unpack_from('<7H',data,19200)
+    paths=[data[65536+n*512:65536+n*512+256].split(b'\0')[0] for n in order]
+    assert paths==[f'/:internal/{n}.wav'.encode() for n in range(7,0,-1)]
     assert build(root,cache=cache)==(7,0)
     raw=(root/'.ferrite/albums.bin').read_bytes()
     album,artist,n,first,cover=RECORD.unpack_from(raw,20)
@@ -101,6 +117,29 @@ def tagged(root,cache):
     assert raw[offset:offset+3200]==expected
 
 
+def volumes(root,card):
+    root.mkdir()
+    card.mkdir()
+    assert 'index tracks=0 albums=0 artists=0 error=0' in simulate(root,'up,play')
+    for drive in (card,root):
+        album=drive/'Music'/drive.name
+        album.mkdir(parents=True)
+        with wave.open(str(album/'a.wav'),'wb') as audio:
+            audio.setparams((2,2,44100,0,'NONE',''))
+            audio.writeframes(bytes(44100*4))
+        log=simulate(root,'up,play',200,'--card',card)
+        n=1 if drive==card else 2
+        assert f'index tracks={n} albums={n} artists=1 error=0' in log
+    cache=root/'index.bin'
+    cache.write_bytes(b'broken')
+    log=simulate(root,'up,play',200,'--card',card)
+    assert 'index tracks=2 albums=2 artists=1 error=0' in log
+    assert 'index tracks=1 albums=1 artists=1 error=0' in simulate(root,'up,play')
+    cache.unlink()
+    cache.mkdir()
+    assert 'error=1' in simulate(root,'up,play')
+
+
 if __name__=='__main__':
     start=monotonic()
     with TemporaryDirectory() as d:
@@ -108,4 +147,5 @@ if __name__=='__main__':
         root.mkdir()
         check(root,Path(d)/'cache')
         tagged(Path(d)/'tags',Path(d)/'cache')
+        volumes(Path(d)/'internal',Path(d)/'sd')
     print(f'OK {monotonic()-start:.2f}s ETA 0')

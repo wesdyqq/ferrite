@@ -1,6 +1,27 @@
 //! Album reel. Time is sampled once per frame by the caller.
 use crate::motion::smoothstep;
 
+/// Sample either a decoded 112px cover or a cached 40px sleeve.
+/// Tile 4 fills the sleeve; tiles 0..3 select a quadrant.
+pub fn tile(dst: &mut [u16], src: &[u16], tile: usize)
+    requires { (length dst.old ≡ 1600) × ((length src.now ≡ 12544) ⊎ (length src.now ≡ 1600)) × (tile ≤ 4) }
+    ensures { length dst.new ≡ 1600 }
+{
+    let mut i: usize = 0;
+    while i < 1600 {
+        let x = i % 40;
+        let y = i / 40;
+        if tile == 4 || tile == y / 20 * 2 + x / 20 {
+            let u = if tile == 4 { x } else { x % 20 * 2 };
+            let v = if tile == 4 { y } else { y % 20 * 2 };
+            let p = if src.len() == 1600 { v * 40 + u }
+                else { v * 112 / 40 * 112 + u * 112 / 40 };
+            if p < src.len() { dst[i] = src[p]; }
+        }
+        i += 1;
+    }
+}
+
 pub fn reel_ms(opening: bool, gap: u32) -> u32
     ensures { (60 ≤ result) × (result ≤ 320) }
 {

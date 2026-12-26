@@ -1,4 +1,6 @@
 #include "player.h"
+#include "index.h"
+#include "visual.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "hal/clock.h"
@@ -36,7 +38,17 @@ static uint32_t stack[32768];
 static ucontext_t caller,worker;
 static void suspend(void) { swapcontext(&worker,&caller); }
 #endif
-static SCRATCH union { TrackTags tags; uint8_t arena[69*1024]; } scratch;
+typedef struct {
+    Directory dir;
+    uint32_t artist[GROUPS],title[GROUPS];
+    uint16_t owner[GROUPS];
+    uint8_t number[SONGS];
+    TrackTags tags;
+    HalDirEntry entry;
+} ScanArena;
+_Static_assert(sizeof(ScanArena)<=69*1024,"scan arena");
+static SCRATCH union { TrackTags tags; ScanArena scan; uint8_t arena[69*1024]; uint16_t tile[3200]; } scratch;
+static uint16_t *thumbnail;
 
 void art_checkpoint(void)
 {
@@ -83,7 +95,7 @@ static bool decode(ByteSource bytes, uint32_t offset, uint32_t length)
 #endif
     ImageSource source = {bytes.read, bytes.context, offset, length};
     bool ok=cover_image_decode(source,scratch.arena,sizeof scratch.arena,media.art,NULL)==COVER_IMAGE_OK;
-    if (ok) media.color=tint(media.art);
+    if (ok && !thumbnail) media.color=tint(media.art);
     return ok;
 }
 
@@ -100,12 +112,12 @@ static void load(const char *path)
     if (track_tags_read(bytes, file.size, track_tags_format_for_name(path), tags)) {
         TagPictureReader reader = {0};
         ByteSource image;
-        for (unsigned i = 0; i < PATH_BYTES; ++i) {
+        for (unsigned i = 0; !thumbnail && i < PATH_BYTES; ++i) {
             media.title[i] = tags->text[TAG_TITLE][i];
             media.artist[i] = tags->text[TAG_ARTIST][i];
             media.album[i] = tags->text[TAG_ALBUM][i];
         }
-        media.duration = tags->duration_ms;
+        if (!thumbnail) media.duration = tags->duration_ms;
         TagPicture picture=tags->picture;
         changed=true;
         artwork=true;
@@ -157,26 +169,81 @@ bool cancel_media(void)
     return interrupted;
 }
 
-void read_media(const char *path)
+static void launch(void (*job)(void))
 {
-    cancel_media();
-    media.cover=false;
-    media.color=media.duration=media.bytes=0;
-    media.title[0]=media.artist[0]=media.album[0]=0;
-    if (!(opened=hal_file_open(&file,path))) return;
-    media.bytes=file.size;
-    song=path;
 #ifdef __arm__
     worker=stack+sizeof stack/sizeof *stack-9;
-    worker[8]=(uintptr_t)run_job;
+    worker[8]=(uintptr_t)job;
 #else
     getcontext(&worker);
     worker.uc_stack.ss_sp=stack;
     worker.uc_stack.ss_size=sizeof stack;
     worker.uc_link=&caller;
-    makecontext(&worker,run_job,0);
+    makecontext(&worker,job,0);
 #endif
     active=true;
+}
+
+#include "index_scan.h"
+
+void read_media(const char *name)
+{
+    album_abort();
+    cancel_media();
+    media.cover=false;
+    media.color=media.duration=media.bytes=0;
+    media.title[0]=media.artist[0]=media.album[0]=0;
+    if (!(opened=hal_file_open(&file,name))) return;
+    media.bytes=file.size;
+    song=name;
+    launch(run_job);
+}
+
+void sleeve_stop(void)
+{
+    if (!thumbnail) return;
+    album_cancel_load();
+    cancel_media();
+    thumbnail=NULL;
+    media.cover=false;
+}
+
+void sleeve_start(const char *name,uint16_t *out)
+{
+    cancel_media();
+    thumbnail=out;
+    media.cover=false;
+    if (!(opened=hal_file_open(&file,name))) return;
+    song=name;
+    launch(run_job);
+}
+
+bool sleeve_pump(unsigned *hashes,unsigned *unique)
+{
+    if (active) media_step(false,true);
+    if (active) return false;
+    if (media.cover) {
+        uint16_t *tile=scratch.tile;
+        rt_tile(tile,1600,media.art,ART*ART,4);
+        unsigned key=hash_update(HASH_START,tile,3200);
+        unsigned n=*unique,i=0;
+        while (i<n && hashes[i]!=key) i++;
+        if (i==n && n<4) {
+            hashes[n]=key;
+            *unique=n+1;
+            if (!n) memcpy(thumbnail,tile,3200);
+            else if (n==1) {
+                memcpy(tile+1600,thumbnail,3200);
+                for (i=0;i<4;i++) rt_tile(thumbnail,1600,i%2 ? tile : tile+1600,1600,i);
+            } else {
+                if (n==2)
+                    for (i=0;i<20;i++) memcpy(thumbnail+820+i*40,thumbnail+i*40,40);
+                rt_tile(thumbnail,1600,tile,1600,n);
+            }
+        }
+    } else if (!*unique) memset(thumbnail,0x21,3200);
+    sleeve_stop();
+    return true;
 }
 
 bool media_step(bool playing,bool visible)

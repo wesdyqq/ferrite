@@ -181,6 +181,19 @@ int main(void)
     if (memcmp(f1, f2, sizeof f1)) return fail("distances", 0);
     uint16_t src[1600];
     for (unsigned i=0;i<1600;i++) src[i]=i+1;
+    uint16_t cover[112*112];
+    for (unsigned i=0;i<112*112;i++) cover[i]=i+1;
+    for (unsigned t=0;t<=4;t++) {
+        memset(a,0,3200*sizeof *a);
+        rt_tile(a,1600,cover,112*112,t);
+        for (unsigned i=0;i<1600;i++) {
+            unsigned x=i%40,y=i/40;
+            bool inside=t==4 || t==2*(y/20)+x/20;
+            if (t!=4) { x=(x%20)*2; y=(y%20)*2; }
+            if (a[i]!=(inside ? cover[y*112/40*112+x*112/40] : 0))
+                return fail("cover tile",t);
+        }
+    }
     for (int size=2;size<=80;size++) {
         for (int y=1-size;y<10;y++) {
             memset(a,0,3200*sizeof *a);
@@ -206,10 +219,10 @@ int main(void)
     }
     // At every millisecond there is a new wavefront within 37 px of
     // the centre, even when the oldest ring is off screen.
-    for (unsigned age=0;age<=850;age++) {
+    for (unsigned age=0;age<=1200;age++) {
         uint8_t light[184];
-        rt_boot_light(light,sizeof light,age,850);
-        unsigned radius=(18+age*230/850)%37;
+        rt_boot_light(light,sizeof light,age,1200);
+        unsigned radius=(18+age*230/1200)%37;
         if (light[radius]!=16) return fail("continuous boot waves",age);
     }
     ++done;

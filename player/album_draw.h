@@ -34,7 +34,11 @@ static void album_draw(Canvas *c,const View *v)
 {
     int top=c->bounds.y;
     if (!v->count || v->scanning) {
-        text(c,14,76,310,10,WHITE,i18n_text(v->scanning ? UI_READING : UI_NO_MUSIC));
+        if (v->scanning) {
+            char msg[64];
+            number(append(append(msg,i18n_text(UI_READING))," "),album_progress());
+            text(c,14,76,310,10,WHITE,msg);
+        } else text(c,14,76,310,10,WHITE,i18n_text(album_error() ? UI_INDEX_ERROR : UI_NO_MUSIC));
         return;
     }
     for (int i=-2;i<=2;i++) {

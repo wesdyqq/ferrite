@@ -21,6 +21,7 @@ void rt_advance(int16_t *pcm, size_t pcm_len, int32_t *state, size_t state_len,
 int32_t rt_marquee_offset(int32_t distance, uint32_t age);
 int32_t rt_smoothstep(int32_t t);
 uint32_t rt_phase(uint32_t age,uint32_t duration);
+void rt_tile(uint16_t *dst,size_t n,const uint16_t *src,size_t len,size_t tile);
 uint32_t rt_reel_ms(bool opening,uint32_t gap);
 int32_t rt_label_fade(bool opening,uint32_t phase);
 uint32_t rt_log_index(uint32_t age,uint32_t count,uint32_t duration);

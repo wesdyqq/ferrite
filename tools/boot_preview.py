@@ -9,16 +9,16 @@ frames=[]
 start=monotonic()
 with TemporaryDirectory() as d:
     path=Path(d)/'frame.bmp'
-    for i in range(56):
+    for i in range(77):
         run(['build/sim/engine/platform/sim/echo_sim','--headless','--frames',str(i+1),
              '--system-dir',d,'--screenshot',path],stdout=DEVNULL,check=True)
         with Image.open(path) as frame:
             frames.append(frame.convert('RGB').resize((640,340),Image.Resampling.NEAREST))
         elapsed=monotonic()-start
-        print(f'{i+1}/57 {(i+1)/57:.1%} {elapsed:.2f}s ETA ~{elapsed*(56-i)/(i+1):.2f}s',flush=True)
-    delays=[10*(round((i+1)*1.6)-round(i*1.6)) for i in range(56)]
+        print(f'{i+1}/78 {(i+1)/78:.1%} {elapsed:.2f}s ETA ~{elapsed*(77-i)/(i+1):.2f}s',flush=True)
+    delays=[10*(round((i+1)*1.6)-round(i*1.6)) for i in range(77)]
     frames[0].save('build/boot-preview.gif',save_all=True,append_images=frames[1:],
                    duration=delays,loop=0)
     with Image.open('build/boot-preview.gif') as check:
         assert check.n_frames>=45
-print(f'57/57 100% {monotonic()-start:.2f}s ETA 0')
+print(f'78/78 100% {monotonic()-start:.2f}s ETA 0')

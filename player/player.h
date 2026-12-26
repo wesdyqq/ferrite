@@ -96,12 +96,16 @@ const Album *album_info(int relative);
 const uint16_t *album_pixels(int relative);
 bool album_step(View *v);
 void album_close(void);
+void album_abort(void);
+bool music(const char *name);
+unsigned album_progress(void);
+bool album_error(void);
 void album_focus(unsigned index);
 bool album_path(unsigned index,char *path);
 void album_motion(int direction,uint32_t now);
 bool album_moving(void);
 
-enum { ART = 112, BOOT_MS = 850, HALT_MS = 1000, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
+enum { ART = 112, BOOT_MS = 1200, HALT_MS = 600, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
 typedef struct Media {
     char title[PATH_BYTES], artist[PATH_BYTES], album[PATH_BYTES];
     uint32_t duration, bytes;

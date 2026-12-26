@@ -69,8 +69,9 @@ board-check:
 	mkdir -p build/bench070
 	sed -e 's/FRT060/FRT070/g' -e 's/6 << 16/7 << 16/g' ../echoemu/ferrite/tools/device_check.py > build/bench070/device_check.py
 	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tools/charge_check.py
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P tools/index_board.py
 	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P ../echoemu/ferrite/tools/power_check.py
-	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P ../echoemu/ferrite/tools/board_probe.py --steps 235000000
+	PYTHONPATH=build/bench070:../echoemu:../echoemu/ferrite/tools ../echoemu/.venv/bin/python -P ../echoemu/ferrite/tools/board_probe.py --steps 350000000
 visual-proof:
 	cd visual && bazel build //:visual
 
