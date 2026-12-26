@@ -140,7 +140,9 @@ void state_load(void)
     memset(&state,0,sizeof state);
     memset(&stars,0,sizeof stars);
     load(&state, sizeof state, 0);
+    BOOT_LOG(state.header.magic ? "state: journal loaded" : "state: defaults");
     load(&stars, sizeof stars, 2);
+    BOOT_LOG(stars.header.magic ? "stars: journal loaded" : "stars: empty");
     reindex();
     prefs = state.header.magic ? state.data : (Preferences){.brightness=6, .level=10, .preset=FLAT};
     if (prefs.language>=UI_LANGS) prefs.language=UI_RU;

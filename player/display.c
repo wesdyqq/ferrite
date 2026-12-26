@@ -750,48 +750,54 @@ void draw_message(const char *title, const char *message)
 // of the distance field, built by walking the integer circle boundaries.
 static void distances(uint8_t *field) { rt_distances(field, 85*160); }
 
-static char boot_log[4][32];
+static struct { char stamp[16], message[40]; } boot_log[32];
+static unsigned logged;
 
-void boot_record(unsigned step, uint32_t value)
+void boot_record(const char *event,uint32_t value)
 {
-    char *p = boot_log[step];
-    *p++ = '[';
-    p = number(p, hal_clock_milliseconds());
-    *p++ = ']';
-    *p++ = ' ';
-    const char *label = step == 0 ? "cpu " : step == 1 ? "lcd " :
-                        step == 2 ? (value ? "startup ok" : "startup failed") :
-                        value ? "i18n " : "i18n fallback";
-    while (*label) *p++ = *label++;
-    if (step==3 && value) p=append(p,language_codes[prefs.language]);
-    if (!step) {
-        p = number(p, value);
-        *p++ = 'M'; *p++ = 'H'; *p++ = 'z';
-    } else if (step == 1) {
-        *p++ = '0'; *p++ = 'x';
-        for (int shift = 24; shift >= 0; shift -= 4)
-            *p++ = "0123456789ABCDEF"[(value >> shift)&15];
-    }
-    *p = 0;
+    if (logged>=32) return;
+    unsigned ms=hal_clock_milliseconds();
+    char *p=boot_log[logged].stamp;
+    *p++='[';
+    p=number(p,ms/1000);
+    *p++='.';
+    *p++='0'+ms/100%10;
+    *p++='0'+ms/10%10;
+    *p++='0'+ms%10;
+    *p++=']';
+    *p=0;
+    // Copy before the startup overlay is released. Labels are literals.
+    p=append(boot_log[logged++].message,event);
+    if (value!=UINT32_MAX) number(p,value);
 }
 
 void draw_boot(uint32_t age)
 {
     uint8_t *field = (uint8_t *)media.art;
-    if (!age) distances(field);
+    if (!age) {
+        distances(field);
+        BOOT_LOG("fb0: wave field ready");
+    }
     uint8_t light[184];
     rt_boot_light(light, sizeof light, age, BOOT_MS);
+    unsigned last=age*(logged-1)/(BOOT_MS-65);
+    if (last>=logged) last=logged-1;
     for (int y = 0; y < 170; y += STRIP) {
         pixels=stage+320*(y%BATCH_ROWS);
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
         rt_boot_rows(pixels, 320*STRIP, y, STRIP, field, 85*160, light, sizeof light);
-        box(&c, 6, 6, 96, 26, BLACK);
-        text(&c, 10, 7, 103, 12, WHITE, "Ferrite");
-        for (unsigned i = 0; i < 4 && age >= i*100; ++i) {
-            int line = 94+17*i, width = 8;
-            for (const char *s = boot_log[i]; *s; ++s) width += 8;
-            box(&c, 6, line, width, 16, BLACK);
-            text(&c, 10, line, 310, 8, WHITE, boot_log[i]);
+        if (y<32) {
+            box(&c, 6, 6, 96, 26, BLACK);
+            text(&c, 10, 7, 103, 12, WHITE, "Ferrite");
+        }
+        for (unsigned i=0;i<4 && i<=last;i++) {
+            int line=151-17*(int)i;
+            if (line>=y+STRIP || line+16<=y) continue;
+            const char *stamp=boot_log[last-i].stamp,*msg=boot_log[last-i].message;
+            int left=16+8*text_len(stamp);
+            box(&c,6,line,left+8*text_len(msg),16,BLACK);
+            text(&c,10,line,left,8,GREEN,stamp);
+            text(&c,left,line,318,8,WHITE,msg);
         }
         // Every wave spans the panel. Skip hashing and keep each bus burst
         // contiguous, including the final ten rows.

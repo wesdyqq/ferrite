@@ -89,7 +89,8 @@ pub fn distances(field: &mut [u8])
     }
 }
 
-/// The light at each radius for boot frame `age` of `boot_ms`: four fronts 37 px apart.
+/// Through age == boot_ms the leading edge reaches 248. Keep emitting
+/// every 37 pixels until handoff, including the seventh front at 222.
 pub fn boot_light(light: &mut [u8], age: u32, boot_ms: u32)
     requires { length light.old ≡ 184 }
     ensures { length light.new ≡ 184 }
@@ -105,8 +106,9 @@ pub fn boot_light(light: &mut [u8], age: u32, boot_ms: u32)
     let front = 18 + (age * 230 / boot) as i32;
     let front = if front > 1000 { 1000 } else { front };
     let mut wave: i32 = 0;
-    'fronts: while wave < 4 {
+    'fronts: while wave < 7 {
         let radius = front - wave * 37;
+        if radius < 0 { break; }
         let mut k: i32 = 0;
         'ring: while k < 25 {
             let at = radius - k;

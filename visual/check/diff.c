@@ -177,6 +177,14 @@ int main(void)
     c_distances(f1);
     rt_distances(f2, sizeof f2);
     if (memcmp(f1, f2, sizeof f1)) return fail("distances", 0);
+    // At every millisecond there is a new wavefront within 37 px of
+    // the centre, even when the oldest ring is off screen.
+    for (unsigned age=0;age<=850;age++) {
+        uint8_t light[184];
+        rt_boot_light(light,sizeof light,age,850);
+        unsigned radius=(18+age*230/850)%37;
+        if (light[radius]!=16) return fail("continuous boot waves",age);
+    }
     ++done;
     progress("all", done, total);
     printf("visualizer coverage: peak |wave| = %d/16 px, nonzero band heights = %ld\n", peak, active);

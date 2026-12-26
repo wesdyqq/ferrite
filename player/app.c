@@ -886,18 +886,36 @@ void act(enum Command cmd)
     }
 }
 
+// Keep startup-only strings in the checked overlay. boot_record copies them
+// while the overlay is mapped, before app_startup_return releases it.
+#ifdef ECHO_STARTUP_SECTIONS
+#define INIT_TEXT __attribute__((section(".startup.text.messages")))
+#else
+#define INIT_TEXT
+#endif
+#define INIT_LOG(label,n) do { static const char msg[] INIT_TEXT=label; boot_record(msg,n); } while (0)
 static ECHO_STARTUP_CODE void init(void)
 {
     hal_system_set_power_savings(HAL_SAVINGS_DEFAULT);
+    INIT_LOG("pm: savings applied",UINT32_MAX);
     hal_system_set_usb_mode(HAL_USB_MODE_STORAGE);
+    INIT_LOG("usb: storage default",UINT32_MAX);
     hal_system_set_usb_prompt(true);
+    INIT_LOG("usb: host prompt enabled",UINT32_MAX);
     hal_system_set_dac_volume(prefs.dac_level_plus_one ? prefs.dac_level_plus_one-1 : 10);
+    INIT_LOG("uac1: volume configured",UINT32_MAX);
     hal_display_set_brightness(prefs.brightness);
+    INIT_LOG("pwm: brightness ",prefs.brightness);
     hal_audio_set_gain(HAL_AUDIO_GAIN_LOW);
+    INIT_LOG("audio: gain low",UINT32_MAX);
     hal_audio_set_balance(12);
+    INIT_LOG("audio: balance center",UINT32_MAX);
     hal_audio_set_output(HAL_AUDIO_OUTPUT_AUTO);
+    INIT_LOG("audio: output auto",UINT32_MAX);
     hal_audio_set_volume(prefs.level);
+    INIT_LOG("mixer: volume ",prefs.level);
     apply_eq();
+    INIT_LOG("eq: preset ",prefs.preset);
 }
 
 ECHO_STARTUP_ENTRY const AppStartup APP_STARTUP = {.magic = APP_STARTUP_MAGIC, .start = init};
@@ -907,20 +925,23 @@ void app_startup_return(void) { hal_system_release_startup(); }
 void app_start(void)
 {
     album_count=0;
-    boot_record(0, hal_system_clock_mhz());
-    boot_record(1, hal_display_panel_id());
+    boot_record("cpu0: MHz ", hal_system_clock_mhz());
+    boot_record("fb0: panel id ", hal_display_panel_id());
     close_scan(&browser);
     close_scan(&queue);
     state_load();
+    boot_record("stars: entries ",favorite_count());
     media_interrupted=false;
     restored = counting = saving = fav_queue = false;
     random_seed = hal_clock_microseconds() ^ prefs.listened_s;
     const AppStartup *boot = app_startup_borrow();
     startup_failed = !boot || boot->magic != APP_STARTUP_MAGIC || !boot->start;
-    boot_record(2, !startup_failed);
+    BOOT_LOG(startup_failed ? "init: invalid overlay" : "init: overlay loaded");
     if (!startup_failed) boot->start();
     app_startup_return();
+    BOOT_LOG("init: overlay released");
     bt_start();
+    BOOT_LOG(prefs.bt_on ? "bt: power requested" : "bt: disabled");
     track[0] = 0;
     bool loaded = load_language(prefs.language);
     if (!loaded) prefs.language=UI_EN;
@@ -928,18 +949,24 @@ void app_start(void)
     if (getenv("FERRITE_TRACE")) printf("boot language=%s timeout=%u art=%u\n",
         language_codes[prefs.language],display_ms(prefs.timer),prefs.art);
 #endif
-    boot_record(3,loaded);
+    BOOT_LOG(loaded ? "i18n: pack loaded" : "i18n: fallback en");
     armed = false;
     view = (View){.level = prefs.level, .battery = hal_power_battery()};
+    boot_record("battery: mV ",view.battery.millivolts);
     scope_frames = 0;
     jack = hal_audio_jack();
+    boot_record("audio: jack ",jack);
     low_battery_init(&battery_guard);
+    BOOT_LOG("pm: battery guard ready");
     sources();
+    BOOT_LOG("ui: sources ready");
     if (startup_failed) say(i18n_text(UI_START_FAILED));
     else if (!loaded) say(i18n_text(UI_BAD_LANGUAGE));
     hal_input_drop_presses();
+    BOOT_LOG("input: queue cleared");
     dark = true;
     app_wake();
+    BOOT_LOG("fb0: backlight on");
 }
 
 // Deadlines follow the clock, not the number of frames actually rendered.
@@ -1104,7 +1131,10 @@ void app_show_splash(void)
 {
     sequence_start = next_frame = hal_clock_milliseconds();
     booting = FERRITE_MOTION;
-    if (booting) draw_boot(0);
+    if (booting) {
+        draw_boot(0);
+        next_frame=sequence_start+17;
+    }
     else { restore(); draw_view(&view); }
     dirty = false;
 }

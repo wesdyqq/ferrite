@@ -1,3 +1,4 @@
+extern void boot_record(const char *event,uint32_t value);
 // Included by the board main translation unit, after clocks and GPIO exist.
 static void confirm_cold_start(void)
 {

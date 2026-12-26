@@ -123,7 +123,8 @@ bool list_moving(void);
 void draw_scope(void);
 void draw_scroll(const View *view, uint32_t now);
 void clear_scroll(void);
-void boot_record(unsigned step, uint32_t value);
+void boot_record(const char *event, uint32_t value);
+#define BOOT_LOG(event) boot_record(event,UINT32_MAX)
 void draw_boot(uint32_t age);
 void draw_halt(uint32_t age);
 void reset_scope(void);

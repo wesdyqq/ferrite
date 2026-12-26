@@ -190,9 +190,9 @@ abbrev pub art-boot_light {𝓁} : art-boot_light-given {𝓁, _}
 art-boot_light = record {
   clear = λ now. (now.i ≤ 184) × (length now.light.old ≡ 184);
   clear-measure = λ now. 184 - now.i;
-  fronts = λ now. (pos 0 ≤ℤ now.wave) × (now.wave ≤ℤ pos 4) × (now.front ≤ℤ pos 1000) × (negsuc 0 ≤ℤ now.front) × (length now.light.old ≡ 184);
-  fronts-measure = λ now. magnitude (pos 4 -ℤ now.wave);
-  ring = λ now. (pos 0 ≤ℤ now.k) × (now.k ≤ℤ pos 25) × (negsuc 200 ≤ℤ now.radius) × (now.radius ≤ℤ pos 1000) × (length now.light.old ≡ 184);
+  fronts = λ now. (pos 0 ≤ℤ now.wave) × (now.wave ≤ℤ pos 7) × (now.front ≤ℤ pos 1000) × (negsuc 0 ≤ℤ now.front) × (length now.light.old ≡ 184);
+  fronts-measure = λ now. magnitude (pos 7 -ℤ now.wave);
+  ring = λ now. (pos 0 ≤ℤ now.k) × (now.k ≤ℤ pos 25) × (pos 0 ≤ℤ now.radius) × (now.radius ≤ℤ pos 1000) × (length now.light.old ≡ 184);
   ring-measure = λ now. magnitude (pos 25 -ℤ now.k);
 }
 
