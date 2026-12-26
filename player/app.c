@@ -139,7 +139,7 @@ static void sources(void)
     view.scanning = view.more = false;
     for (unsigned i=0; i<view.count; ++i) {
         view.rows[i].folder=true;
-        copy(view.rows[i].name,i18n_text(UI_INTERNAL+i));
+        copy(view.rows[i].name,i18n_text(i ? UI_INTERNAL+i-1 : UI_ALBUMS));
     }
     dirty = true;
 }
@@ -555,16 +555,16 @@ static void open_row(void)
         start_track(favorite(fav_page+view.selected),fav_page+view.selected,true);
         return;
     }
-    if (view.screen == SOURCES && view.selected >= 2) {
-        if (view.selected == 2) favorites(fav_cursor);
-        else if (view.selected==4) catalogue(false,0);
+    if (view.screen == SOURCES && (!view.selected || view.selected >= 3)) {
+        if (view.selected == 3) favorites(fav_cursor);
+        else if (!view.selected) catalogue(false,0);
         else settings(SETTINGS);
         return;
     }
     Row *row = &view.rows[view.selected];
     if (row->folder) {
         if (depth == DEPTH) { say(i18n_text(UI_DEPTH)); return; }
-        if (!depth) copy(folder, view.selected ? "/" : "/" VOLUME_INTERNAL_NAME);
+        if (!depth) copy(folder, view.selected==2 ? "/" : "/" VOLUME_INTERNAL_NAME);
         else if (!path_join(folder, folder, row->name)) { say(i18n_text(UI_PATH)); return; }
         parent[depth++] = page + view.selected;
         uint32_t h = hash_update(HASH_START,folder,length(folder));
@@ -584,14 +584,14 @@ static void back(void)
     if (view.screen == FILES) remember_cursor();
     if (view.screen == PLAYING) {
         view.screen = previous_screen;
-        if (view.screen==ALBUMS) album_motion(0,hal_clock_milliseconds());
+        if (view.screen==ALBUMS) view.scanning=true;
     }
-    else if (view.screen==ALBUMS) { sources(); view.selected=4; }
+    else if (view.screen==ALBUMS) sources();
     else if (view.screen == EQUALIZER && view.eq_focus != EQ_PRESET)
         view.eq_focus = view.eq_focus == EQ_GAIN ? EQ_BAND : EQ_PRESET;
     else if (view.screen > SETTINGS) settings(SETTINGS);
     else if (view.screen == SETTINGS || view.screen == FAVORITES) {
-        unsigned index = view.screen == SETTINGS ? 3 : 2;
+        unsigned index = view.screen == SETTINGS ? 4 : 3;
         sources();
         view.selected = index;
     }
@@ -1073,13 +1073,18 @@ void app_step(void)
     }
     if (dark || usb_notice) { dirty = false; return; }
     if (view.screen!=ALBUMS && !dirty && !queue.open && !fav_remaining &&
-        media_step(counting,view.screen==PLAYING && prefs.art==1 && !view.volume_menu &&
-                            (!counting || status.position_ms))) {
+        media_busy() && media_step(counting,true)) {
         dirty=view.screen==PLAYING && !view.volume_menu;
         if (restored && media.duration && view.sound.position_ms>=media.duration)
             view.sound.position_ms=0;
         now=hal_clock_milliseconds();
     }
+    if (view.screen!=ALBUMS && !dirty && !browser.open && !queue.open && !fav_remaining &&
+        !startup_failed && !view.volume_menu && now-last_input>=240
+#ifdef __arm__
+        && (!counting || hal_audio_stats().buffered_ms>=60)
+#endif
+    ) album_background();
     unsigned tick = view.screen == FETCH ? now/1000 : view.screen == LISTENING ?
                     prefs.listened_s : status.position_ms/1000;
     if ((view.screen == PLAYING || view.screen == FETCH || view.screen == LISTENING) &&

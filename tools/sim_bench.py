@@ -62,9 +62,9 @@ with TemporaryDirectory() as d:
                 w.writeframes(bytes(44100*4))
     for i,base in enumerate((Path(sys.argv[1]).resolve(),Path.cwd())):
         binary=link(base)
-        bench(binary,'play,play,play',root)
+        bench(binary,('down,' if i else '')+'play,play,play',root)
         bench(binary,'down,up,down,up,power,power:held',root)
         if i:
-            bench(binary,'up,play,down:held,up:long',root)
+            bench(binary,'play,down:held,up:long',root)
         elapsed=monotonic()-start
         print(f'{i+1}/2 {(i+1)*50}% {elapsed:.2f}s ETA ~{elapsed*(1-i):.2f}s',flush=True)

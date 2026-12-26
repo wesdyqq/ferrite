@@ -95,6 +95,9 @@ typedef struct {
 const Album *album_info(int relative);
 const uint16_t *album_pixels(int relative);
 bool album_step(View *v);
+unsigned album_total(bool tracks);
+void album_background(void);
+bool media_busy(void);
 void album_close(void);
 void album_refresh(void);
 void album_abort(void);

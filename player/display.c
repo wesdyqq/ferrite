@@ -310,7 +310,7 @@ static void list_rows(Canvas *c,const View *v)
             if (entries || root) {
                 const Row *row=root ? v->rows+j : slide.cache+EDGE+j;
                 if (!*row->name || (j>=(int)v->count && slide.shift>=0)) continue;
-                icon(c,16,ty+3,root ? (j<2?j:j==4?3:j+2) : v->screen==FAVORITES ? 4 :
+                icon(c,16,ty+3,root ? (!j?3:j<3?j-1:j+1) : v->screen==FAVORITES ? 4 :
                      row->folder ? 2 : 3,WHITE,BLACK);
                 if (!slide.moving && j==(int)v->selected)
                     marquee(c,40,ty,290,10,WHITE,BLACK,row->name);
@@ -516,6 +516,13 @@ static void fetch(Canvas *c,const View *v)
 {
     eye(c,7,50);
     char buf[40];
+    for (unsigned i=0;i<2;i++) {
+        char *p=append(buf,i ? "Songs  " : "Albums ");
+        unsigned n=album_total(i);
+        if (n==UINT32_MAX) append(p,"--");
+        else number(p,n);
+        text(c,9,5+i*18,132,8,WHITE,buf);
+    }
 #ifdef __arm__
     if (v->scope_fps) {
         append(number(append(buf,"PCM "),v->scope_fps)," fps");

@@ -36,7 +36,7 @@ with TemporaryDirectory() as d:
         f.write(mbr)
         volume(f,song)
     events=[(110_000_000,'gpio',2,256)]
-    for t,adc in [(180,30),(204,260),(270,260)]:
+    for t,adc in [(204,260),(270,260)]:
         events.extend([(t*10**6,'adc',1,adc),((t+7)*10**6,'adc',1,1023)])
     with disk.open('rb') as f:
         card=EmmcCard(f,DISK_BYTES,writable=True)

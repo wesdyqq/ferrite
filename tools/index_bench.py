@@ -25,7 +25,7 @@ with TemporaryDirectory() as d:
             song.write_bytes(wav+b'x')
         before=monotonic()
         log=check_output(['build/sim/engine/platform/sim/echo_sim','--headless','--frames','2500',
-                          '--keys','up,play,play:long' if stage=='delta' else 'up,play',
+                          '--keys','play,play:long' if stage=='delta' else 'play',
                           '--internal',root/'internal','--card',root/'card',
                           '--system-dir',root],env={**os.environ,'FERRITE_TRACE':'1'},text=True)
         if stage=='warm':

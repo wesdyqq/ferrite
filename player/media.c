@@ -51,14 +51,23 @@ static SCRATCH union {
     TrackTags tags;
     ScanArena scan;
     uint8_t arena[69*1024];
-    struct { uint8_t work[53*1024]; uint16_t decoded[4096],saved[4096]; } reel;
+    struct {
+        union {
+            uint8_t work[53*1024];
+            struct { uint8_t arena[45*1024]; uint16_t pixels[4096]; } background;
+        };
+        uint16_t decoded[4096],saved[4096];
+    } reel;
 } scratch;
 static uint16_t *thumbnail;
+static bool decoded_cover;
+bool media_busy(void) { return active && !thumbnail && !indexing; }
 // USB notices and album browsing are mutually exclusive. Three more sleeves
 // occupy the unpublished now-playing image. The fifth lives above the arena.
 uint16_t notice_strip[4096];
 uint16_t *sleeve_buffer(unsigned n)
 {
+    if (n==5) return scratch.reel.background.pixels;
     return n<3 ? media.art+4096*n : n==3 ? notice_strip : scratch.reel.saved;
 }
 
@@ -106,8 +115,10 @@ static bool decode(ByteSource bytes, uint32_t offset, uint32_t length)
     if (getenv("FERRITE_TRACE")) printf("art begin %s\n",song);
 #endif
     ImageSource source = {bytes.read, bytes.context, offset, length};
+    bool bg=thumbnail==sleeve_buffer(5);
     bool ok=thumbnail ?
-        cover_image_decode(source,scratch.reel.work,sizeof scratch.reel.work,
+        cover_image_decode(source,bg ? scratch.reel.background.arena : scratch.reel.work,
+                           bg ? sizeof scratch.reel.background.arena : sizeof scratch.reel.work,
                            scratch.reel.decoded,thumbnail)==COVER_IMAGE_OK :
         cover_image_decode(source,scratch.arena,sizeof scratch.arena,media.art,NULL)==COVER_IMAGE_OK;
     if (ok && !thumbnail) media.color=tint(media.art);
@@ -138,11 +149,11 @@ static void load(const char *path)
         artwork=true;
         suspend();
         if (tags_open_picture(&reader, bytes, file.size, &picture, &image))
-            media.cover = decode(image, picture.offset, picture.length);
+            decoded_cover = decode(image, picture.offset, picture.length);
     }
     if (!artwork) { artwork=true; suspend(); }
     close_file();
-    if (media.cover) return;
+    if (decoded_cover) return;
     char name[PATH_BYTES];
     unsigned start = 0;
     for (unsigned i = 0; path[i]; ++i) {
@@ -151,11 +162,11 @@ static void load(const char *path)
     }
     if (start + sizeof "cover.jpg" > sizeof name) return;
     const char *names[] = {"cover.jpg", "cover.png"};
-    for (unsigned i = 0; i < 2 && !media.cover; ++i) {
+    for (unsigned i = 0; i < 2 && !decoded_cover; ++i) {
         for (unsigned j = 0; j < sizeof "cover.jpg"; ++j) name[start+j] = names[i][j];
         art_checkpoint();
         if ((opened=hal_file_open(&file, name))) {
-            media.cover = decode(bytes, 0, file.size);
+            decoded_cover = decode(bytes, 0, file.size);
             close_file();
         }
     }
@@ -165,10 +176,11 @@ static void run_job(void)
 {
     load(song);
     close_file();
-    changed|=media.cover;
+    if (!thumbnail) media.cover=decoded_cover;
+    changed|=decoded_cover;
     active=false;
 #ifndef __arm__
-    if (getenv("FERRITE_TRACE")) printf("art done=%u %s\n",media.cover,song);
+    if (getenv("FERRITE_TRACE")) printf("art done=%u %s\n",decoded_cover,song);
 #endif
     suspend();
 }
@@ -206,7 +218,7 @@ void read_media(const char *name)
     album_abort();
     album_invalidate_pixels();
     cancel_media();
-    media.cover=false;
+    decoded_cover=media.cover=false;
     media.color=media.duration=media.bytes=0;
     media.title[0]=media.artist[0]=media.album[0]=0;
     if (!(opened=hal_file_open(&file,name))) return;
@@ -221,14 +233,13 @@ void sleeve_stop(void)
     album_cancel_load();
     cancel_media();
     thumbnail=NULL;
-    media.cover=false;
 }
 
 void sleeve_start(const char *name,uint16_t *out)
 {
     cancel_media();
     thumbnail=out;
-    media.cover=false;
+    decoded_cover=false;
     if (!(opened=hal_file_open(&file,name))) return;
     song=name;
     launch(run_job);
@@ -238,7 +249,7 @@ bool sleeve_pump(unsigned *hashes,unsigned *unique)
 {
     if (active) media_step(false,true);
     if (active) return false;
-    if (media.cover) {
+    if (decoded_cover) {
         uint16_t *tile=scratch.reel.decoded;
         unsigned key=hash_update(HASH_START,tile,8192);
         unsigned n=*unique,i=0;

@@ -29,7 +29,7 @@ with TemporaryDirectory() as d:
             before=monotonic()
             log=check_output([build/'build/sim/engine/platform/sim/echo_sim','--headless',
                               '--internal',root,'--system-dir',state,'--frames','1150',
-                              '--keys','up,play,down:held,up:held,down:held'],
+                              '--keys',('' if j else 'up,')+'play,down:held,up:held,down:held'],
                              text=True,env={**os.environ,'FERRITE_TRACE':'1'})
             times.append(monotonic()-before)
             n=log.count('art begin')

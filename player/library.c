@@ -11,7 +11,9 @@ typedef struct {
     unsigned hashes[4],unique;
     uint16_t disk;
 } Slot;
-static Slot slots[5];
+static Slot slots[6];
+static unsigned next_art;
+static bool attempted;
 static unsigned center,count,base;
 static bool ready;
 static bool refresh;
@@ -34,6 +36,8 @@ void album_refresh(void)
 
 void album_close(void)
 {
+    attempted=false;
+    next_art=0;
     album_abort();
     loading=NULL;
     album_invalidate_pixels();
@@ -113,7 +117,7 @@ static bool resume_index(void)
 // Each image has its own commit marker. Metadata remains usable on a full disk.
 static bool cache_art(Slot *s,bool save)
 {
-    unsigned id=base ? s->item.first : s->id-1;
+    unsigned id=base && s!=slots+5 ? s->item.first : s->id-1;
     if (!s->disk) {
         if (!save || allocated>=albums) return false;
         s->disk=++allocated;
@@ -137,20 +141,73 @@ static bool cache_art(Slot *s,bool save)
     return opened;
 }
 
+unsigned album_total(bool tracks)
+{
+    return ready ? (tracks ? songs : albums) : UINT32_MAX;
+}
+
+static void prepare(void)
+{
+    if (!indexing && resume_index()) { ready=true; return; }
+    if (!indexing) index_start();
+    index_pump();
+    if (indexing) return;
+    attempted=true;
+    if (index_failed) return;
+    refresh=false;
+    allocated=0;
+    next_art=0;
+    if (songs && !(opened=hal_file_open(&file,CACHE_PATH))) index_failed=true;
+    ready=!index_failed;
+}
+
+// One unclaimed album per job. Its output uses the tail of the decoder
+// workspace, never playback pixels, the notice strip or the five reel slots.
+void album_background(void)
+{
+    if (media_busy()) return;
+    if (!ready) {
+        if (!attempted) prepare();
+        return;
+    }
+    Slot *s=slots+5;
+    if (!opened || next_art>=albums || (!loading && allocated==albums)) return;
+    if (!loading) {
+        Group g;
+        if (!hal_file_read(file,next_art*sizeof g,&g,sizeof g) || g.slot ||
+            !g.count || g.first+g.count>songs || !album_path(g.first,art_path)) {
+            next_art++;
+            return;
+        }
+        s->id=next_art+1;
+        s->item.first=g.first;
+        s->item.count=g.count;
+        s->disk=s->unique=s->loaded=0;
+        sleeve_start(art_path,sleeve_buffer(5));
+        loading=s;
+    }
+    if (loading==s && sleeve_pump(s->hashes,&s->unique)) {
+        if (++s->loaded<s->item.count && s->unique<4 &&
+            album_path(s->item.first+s->loaded,art_path)) {
+            sleeve_start(art_path,sleeve_buffer(5));
+            loading=s;
+            return;
+        }
+        // A foreground request may have populated this album meanwhile.
+        // Never persist a failed decode with the smaller background arena.
+        if (s->unique) cache_art(s,true);
+        next_art++;
+    }
+}
+
 bool album_step(View *v)
 {
     if (v->scanning) {
-        if (!ready && !indexing) ready=resume_index();
         if (!ready) {
-            if (!indexing) index_start();
             unsigned before=songs;
-            index_pump();
+            prepare();
             if (indexing) return before/16!=songs/16;
-            ready=songs!=0;
             if (index_failed) goto bad;
-            refresh=false;
-            allocated=0;
-            if (songs && !(opened=hal_file_open(&file,CACHE_PATH))) goto bad;
         }
         sleeve_stop();
         cancel_media();
@@ -178,7 +235,7 @@ bool album_step(View *v)
                 if (!slots[j].id || (d>2 && d+2<count)) { s=&slots[j]; break; }
             }
             if (!s) goto bad;
-            if (s==loading) sleeve_stop();
+            if (s==loading || loading==slots+5) sleeve_stop();
             s->id=id_at(rel);
             s->loaded=s->unique=0;
             Album *a=&s->item;
@@ -221,9 +278,11 @@ bool album_step(View *v)
             return (rel>=-1 && rel<=1) && (s->loaded==1 || s->unique!=before);
         }
     }
+    if (!album_moving()) album_background();
     return false;
 bad:
     album_close();
+    attempted=true;
     index_failed=true;
     v->scanning=false;
     v->count=0;

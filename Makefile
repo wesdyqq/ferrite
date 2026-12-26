@@ -56,8 +56,9 @@ build/visual.mir: $(VISUAL_SRC) build/core.rti
 build/visual-%.ll: build/visual.mir build/core.mir tools/mir2llvm.py visual/EXPORTS
 	$(PYTHON) tools/mir2llvm.py $< build/core.mir $* $@ $$(cat visual/EXPORTS)
 
-build/visual-arm.o: build/visual-arm.ll
-	opt -passes='default<O2>' $< -o build/visual-arm.bc
+build/visual-arm.o: build/visual-arm.ll Makefile
+	# Limit unrolling on occasional draws; retain O2 for the reel and scope.
+	sed -E '/^define .*@rt_(eye|distances|label_width|boot_light|tile|label_fade)\(/s/ nounwind/ minsize nounwind/' $< | opt -passes='default<O2>' -o build/visual-arm.bc
 	llc -mtriple=thumbv7m-none-eabi -mcpu=cortex-m3 -O2 -filetype=obj build/visual-arm.bc -o $@
 
 build/visual-host.o: build/visual-host.ll
