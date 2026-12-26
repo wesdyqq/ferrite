@@ -9,6 +9,7 @@ import sqlite3
 import struct
 import tempfile
 import time
+from functools import lru_cache
 
 import mutagen
 from mutagen.flac import Picture
@@ -71,12 +72,17 @@ def metadata(path, side, db):
     return album, artist, disc, number, None
 
 
+@lru_cache(maxsize=1)
+def missing_art():
+    return struct.pack('<1600H', *(0xbdf7 if 16 <= x*x+y*y <= 150 or
+                       1180 <= x*x+y*y <= 1300 else 0x2104
+                       for y in range(-39,40,2) for x in range(-39,40,2)))
+
+
 def mosaic(images):
     if not images:
         # A neutral record with a spindle hole, shared by every missing sleeve.
-        return struct.pack('<1600H', *(0xbdf7 if 16 <= x*x+y*y <= 150 or
-                           1180 <= x*x+y*y <= 1300 else 0x2104
-                           for y in range(-39,40,2) for x in range(-39,40,2)))
+        return missing_art()
     if len(images) == 1:
         rgb = images[0]
     else:
@@ -147,7 +153,7 @@ def build(root, card=None, cache=None):
     if cache is None:
         cache = Path.home()/'.cache'/'ferrite'
     cache.mkdir(parents=True, exist_ok=True)
-    identity = hashlib.sha256(str((root.resolve(), card and card.resolve())).encode()).hexdigest()
+    identity = hashlib.sha256(str(('FAL2',root.resolve(), card and card.resolve())).encode()).hexdigest()
     db = sqlite3.connect(cache / (identity+'.sqlite'))
     db.executescript('''
         create table if not exists tracks(path text primary key, stamp, album, artist, disc, num, art);

@@ -47,16 +47,19 @@ def check(root, cache):
     im=Image.open(bmp)
     im.save('build/albums.png')
     assert im.getpixel((54,85))[0]>220
-    log=simulate(root,'up,play,menu:long,play,down,play',190)
+    log=simulate(root,'up,play,menu:long,play,down,play',215)
     assert 'Album 1/0.wav' in log
-    for f in (root/'.echo').glob('state*.bin'):
+    for f in root.glob('state*.bin'):
         f.unlink()
     log=simulate(root,'up,play,up,play',260)
     assert 'Album 5/0.wav' in log and 'Album 5/1.wav' in log
     log=simulate(root,'menu,up,play,down:held,up:long',540)
     assert log.count('screen=14')>25
     for keys in ('power:held','power,power:held'):
-        assert 'power down at' in simulate(root,keys,340)
+        log=simulate(root,keys,340)
+        assert 'power down at' in log and 'save pos=495 ' in log
+    log=simulate(root,'power:held,power:held,menu,down,power:held',1050,'--charging')
+    assert log.count('power down at')==2 and 'cmd=15 dark=0' in log
     (root/'Album 0/0.wav').unlink()
     (root/'Album 1/0.wav').write_bytes(b'broken')
     (root/'Album 2/bad.mp3').write_bytes(b'broken')
