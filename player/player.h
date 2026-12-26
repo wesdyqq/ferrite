@@ -7,7 +7,7 @@
 #include "hal/power.h"
 
 enum { ROWS = 5, PATH_BYTES = 256 };
-enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING, LANGUAGE_MENU, DISPLAY_TIMER, BLUETOOTH, USB_PICKER };
+enum Screen { SOURCES, FILES, PLAYING, FAVORITES, SETTINGS, EQUALIZER, BRIGHTNESS, ART_MODE, FETCH, LISTENING, LANGUAGE_MENU, DISPLAY_TIMER, BLUETOOTH, USB_PICKER, ALBUMS };
 enum { TIMERS=5 };
 enum { UI_RU, UI_EN, UI_DE, UI_JA, UI_ES, UI_LANGS };
 extern const char *const language_names[UI_LANGS];
@@ -79,7 +79,7 @@ typedef struct View {
     enum Screen screen;
     Row rows[ROWS];
     unsigned count, selected, level;
-    bool scanning, more, volume_menu, starred;
+    bool scanning, more, volume_menu, starred, artists;
     enum EqFocus eq_focus;
     uint32_t since, card_mib, internal_mib, scope_fps, peak_us;
     const char *folder, *track, *notice;
@@ -87,6 +87,19 @@ typedef struct View {
     HalBattery battery;
     unsigned first, listing;
 } View;
+
+typedef struct {
+    char title[80],artist[64];
+    uint32_t count,first,cover;
+} Album;
+const Album *album_info(int relative);
+const uint16_t *album_pixels(int relative);
+bool album_step(View *v);
+void album_close(void);
+void album_focus(unsigned index);
+bool album_path(unsigned index,char *path);
+void album_motion(int direction,uint32_t now);
+bool album_moving(void);
 
 enum { ART = 112, BOOT_MS = 850, HALT_MS = 1000, WAVE_WIDTH = 320, WAVE_SAMPLES = 512 };
 typedef struct Media {

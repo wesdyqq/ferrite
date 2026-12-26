@@ -4,6 +4,8 @@ UI_INTERNAL|25|Встроенная память|Internal storage|Interner Speic
 UI_CARD|25|Карта microSD|microSD card|microSD-Karte|microSDカード|Tarjeta microSD
 UI_FAVORITES|25|Избранное|Favorites|Favoriten|お気に入り|Favoritos
 UI_SETTINGS|19|Настройки|Settings|Einstellungen|設定|Ajustes
+UI_ALBUMS|19|Альбомы|Albums|Alben|アルバム|Álbumes
+UI_TRACKS|14|Треков|Tracks|Titel|曲|Pistas
 UI_EQ|19|Эквалайзер|Equalizer|Equalizer|イコライザー|Ecualizador
 UI_LIGHT|19|Яркость|Brightness|Helligkeit|明るさ|Brillo
 UI_ART|19|Экран трека|Now playing screen|Wiedergabeansicht|再生画面|Pantalla de música

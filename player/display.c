@@ -246,7 +246,7 @@ bool list_moving(void) { return slide.moving; }
 static void position_list(const View *v,uint32_t now)
 {
     bool entries=v->screen==FILES || v->screen==FAVORITES;
-    int height=v->screen==SOURCES ? 27 : 22;
+    int height=22;
     int delta=(int)v->first-(int)slide.first;
     int target=(int)(v->selected-(entries ? 0 : v->first))*height;
     bool reset=!slide.valid || slide.screen!=v->screen || slide.listing!=v->listing || !FERRITE_MOTION ||
@@ -291,7 +291,7 @@ static void list_rows(Canvas *c,const View *v)
     bool picker=v->screen==LANGUAGE_MENU;
     bool choice=v->screen==ART_MODE || v->screen==DISPLAY_TIMER;
     bool entries=v->screen==FILES || v->screen==FAVORITES;
-    int height=root ? 27 : 22, first=root ? 34 : 33, top=c->bounds.y;
+    int height=22, first=33, top=c->bounds.y;
     if (top<30) {
         marquee(c,10,2,242,12,WHITE,BLACK,root ? "Ferrite" : v->folder);
         if (root) box(c,97,21,11,2,WHITE);
@@ -309,7 +309,7 @@ static void list_rows(Canvas *c,const View *v)
             if (entries || root) {
                 const Row *row=root ? v->rows+j : slide.cache+EDGE+j;
                 if (!*row->name || (j>=(int)v->count && slide.shift>=0)) continue;
-                icon(c,16,ty+3,root ? (j<2?j:j+2) : v->screen==FAVORITES ? 4 :
+                icon(c,16,ty+3,root ? (j<2?j:j==4?3:j+2) : v->screen==FAVORITES ? 4 :
                      row->folder ? 2 : 3,WHITE,BLACK);
                 if (!slide.moving && j==(int)v->selected)
                     marquee(c,40,ty,290,10,WHITE,BLACK,row->name);
@@ -647,8 +647,11 @@ static void flush(Canvas *c)
         hal_display_write(0, changed.y, 320, changed.height, pixels+320*(changed.y-c->bounds.y));
 }
 
+#include "album_draw.h"
+
 void draw_view(const View *v)
 {
+    if (v->screen==ALBUMS) album_frame(hal_clock_milliseconds());
     bool track = v->screen == PLAYING;
     bool list=!v->volume_menu && !track && (v->screen<=SETTINGS || v->screen==LANGUAGE_MENU ||
                      v->screen==ART_MODE || v->screen==DISPLAY_TIMER || v->screen==BLUETOOTH);
@@ -665,7 +668,8 @@ void draw_view(const View *v)
         Canvas c = canvas_make(pixels, (Rect){0, y, 320, STRIP});
         box(&c, 0, y, 320, STRIP, track && has_art() && !v->volume_menu ? media.color : BLACK);
         if (v->screen!=FETCH) battery(&c, v);
-        if (list) list_rows(&c,v);
+        if (v->screen==ALBUMS) album_draw(&c,v);
+        else if (list) list_rows(&c,v);
         else if (v->volume_menu || v->screen>SETTINGS) options(&c,v);
         else if (track) playing(&c, v);
         Rect r;

@@ -55,7 +55,7 @@ function(ferrite_packs var)
     list(TRANSFORM items REPLACE "^.*/src/lang/packs/(ru|en|de|ja|es)\\.bin$" "${lang_dir}/\\1.bin")
     set(${var} "${items}" PARENT_SCOPE)
 endfunction()
-add_library(ferrite STATIC player/app.c player/display.c player/media.c player/state.c
+add_library(ferrite STATIC player/app.c player/display.c player/media.c player/state.c player/library.c
     player/keys.c player/wave.c player/language.c player/bluetooth.c player/usb.c build/player-${arch}.o
     build/visual-${arch}.o)
 target_link_libraries(ferrite PUBLIC echo_engine echo_fonts PRIVATE echo_compact echo_library_scan)

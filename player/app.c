@@ -37,6 +37,7 @@ static uint32_t sequence_start, next_frame;
 static unsigned frame_phase;
 static uint32_t scope_start, scope_last, scope_frames;
 static bool restored, fav_queue, to_last, wrapping, locating;
+static unsigned album_first, album_count;
 static uint32_t listened_at, listened_pos, changed_at, random_seed;
 static bool saving, counting;
 static unsigned fav_page, fav_cursor, random_count, queue_mode, settings_index;
@@ -132,7 +133,7 @@ static void sources(void)
     close_scan(&browser);
     depth = page = view.first = view.selected = 0;
     view.screen = SOURCES;
-    view.count = 4;
+    view.count = 5;
     view.eq_focus = EQ_PRESET;
     view.scanning = view.more = false;
     for (unsigned i=0; i<view.count; ++i) {
@@ -338,7 +339,11 @@ static bool start_track(const char *path, unsigned index, bool show)
     listened_pos = start;
     counting = true;
     change();
-    if (show) fav_queue = view.screen == FAVORITES;
+    if (show) {
+        fav_queue = view.screen == FAVORITES;
+        album_count = 0;
+        fav_remaining = 0;
+    }
     track_index = index;
     view.track = base(track);
     view.starred = favorite_find(track) >= 0;
@@ -371,6 +376,16 @@ static void skip(int step, bool automatic)
         return;
     }
     direction = step;
+    if (album_count) {
+        unsigned at=track_index-album_first;
+        if (!queue_mode && (step>0 ? at+1>=album_count : !at)) return;
+        unsigned next=album_first+(queue_mode==2 ? random_index(album_count) :
+                                    cursor(at,album_count,step>0));
+        char path[PATH_BYTES];
+        if (!album_path(next,path) || !start_track(path,next,false))
+            say(i18n_text(UI_BAD_TRACK));
+        return;
+    }
     if (fav_queue && favorite_count()) {
         unsigned n = favorite_count(), at = track_index;
         if (queue_mode == 2 && step > 0) at = (at + random_index(n>1 ? n-1 : 1))%n;
@@ -477,8 +492,30 @@ static void scan(Scan *s)
     }
 }
 
+static void catalogue(bool artists,unsigned at)
+{
+    view.screen=ALBUMS;
+    view.artists=artists;
+    view.selected=at;
+    view.count=0;
+    view.scanning=true;
+    album_motion(0,hal_clock_milliseconds());
+}
+
 static void open_row(void)
 {
+    if (view.screen==ALBUMS) {
+        const Album *a=album_info(0);
+        char path[PATH_BYTES];
+        if (!view.count || view.scanning || !a) return;
+        if (view.artists) { catalogue(false,a->first); return; }
+        close_scan(&queue);
+        if (album_path(a->first,path) && start_track(path,a->first,true)) {
+            album_first=a->first;
+            album_count=a->count;
+        } else say(i18n_text(UI_BAD_TRACK));
+        return;
+    }
     if (view.screen == BLUETOOTH) {
         bt_select(view.selected);
         return;
@@ -517,6 +554,7 @@ static void open_row(void)
     }
     if (view.screen == SOURCES && view.selected >= 2) {
         if (view.selected == 2) favorites(fav_cursor);
+        else if (view.selected==4) catalogue(false,0);
         else settings(SETTINGS);
         return;
     }
@@ -541,7 +579,11 @@ static void back(void)
 {
     if (view.screen == BLUETOOTH) bt_leave();
     if (view.screen == FILES) remember_cursor();
-    if (view.screen == PLAYING) view.screen = previous_screen;
+    if (view.screen == PLAYING) {
+        view.screen = previous_screen;
+        if (view.screen==ALBUMS) album_motion(0,hal_clock_milliseconds());
+    }
+    else if (view.screen==ALBUMS) { sources(); view.selected=4; }
     else if (view.screen == EQUALIZER && view.eq_focus != EQ_PRESET)
         view.eq_focus = view.eq_focus == EQ_GAIN ? EQ_BAND : EQ_PRESET;
     else if (view.screen > SETTINGS) settings(SETTINGS);
@@ -599,6 +641,9 @@ void app_wake(void)
 
 void app_release_audio(void)
 {
+    album_close();
+    if (view.screen==ALBUMS || (view.screen==PLAYING && previous_screen==ALBUMS))
+        view.scanning=true;
     media_interrupted|=cancel_media();
     if (browser.open && view.screen==FILES) sources();
     else close_scan(&browser);
@@ -705,6 +750,7 @@ void act(enum Command cmd)
         say(i18n_text(UI_NORMAL+prefs.mode));
         break;
     case STAR: {
+        if (!dark && view.screen==ALBUMS) { catalogue(!view.artists,0); break; }
         char path[PATH_BYTES];
         if (!dark && view.screen == FILES) {
             if (view.scanning || view.selected>=view.count || view.rows[view.selected].folder) {
@@ -800,6 +846,14 @@ void act(enum Command cmd)
             break;
         }
         if (view.scanning || !view.count) break;
+        if (view.screen==ALBUMS) {
+            if (view.count>1) {
+                album_motion(down ? 1 : -1,last_input);
+                view.selected=cursor(view.selected,view.count,down);
+                album_focus(view.selected);
+            }
+            break;
+        }
         if (view.screen == FAVORITES) {
             favorites(cursor(fav_page+view.selected,favorite_count(),down));
             break;
@@ -852,6 +906,7 @@ void app_startup_return(void) { hal_system_release_startup(); }
 
 void app_start(void)
 {
+    album_count=0;
     boot_record(0, hal_system_clock_mhz());
     boot_record(1, hal_display_panel_id());
     close_scan(&browser);
@@ -990,6 +1045,11 @@ void app_step(void)
     if (idle == 2) { power_down(); return; }
     if (idle && !dark) blank();
     if (dark || usb_notice) { dirty = false; return; }
+    if (view.screen==ALBUMS && !queue.open && !fav_remaining &&
+#ifdef __arm__
+        (!counting || hal_audio_stats().buffered_ms>=60) &&
+#endif
+        album_step(&view)) dirty=true;
     if (!dirty && !queue.open && !fav_remaining &&
         media_step(counting,view.screen==PLAYING && prefs.art==1 && !view.volume_menu &&
                             (!counting || status.position_ms))) {
@@ -1010,6 +1070,7 @@ void app_step(void)
 #endif
         if (motion_step(0, 0, 1, buffered)) {
             if (list_moving() && !view.scanning) dirty=true;
+            if (view.screen==ALBUMS && album_moving()) dirty=true;
             if (view.screen == PLAYING && counting && prefs.art==2) {
                 draw_scope();
                 uint32_t completed = hal_clock_milliseconds();
