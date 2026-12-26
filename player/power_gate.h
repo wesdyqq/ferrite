@@ -34,11 +34,9 @@ __attribute__((used, externally_visible)) void ferrite_installed(void)
         board_display_service();
         uint32_t now=hal_clock_milliseconds();
         if (usb_vbus_present() || !board_power_key_down()) released=now;
-        else if (now-released>=2000) {
-            while (board_power_key_down()) __asm__ volatile("wfi" ::: "memory");
-            if (!usb_vbus_present()) hal_power_off();
-            released=hal_clock_milliseconds();
-        }
+        // Warm reset is unreliable here. Drop the latch while Power is
+        // still down, bypassing hal_power_off's normal release interlock.
+        else if (now-released>=2000) board_power_cut();
         __asm__ volatile("wfi" ::: "memory");
     }
 }

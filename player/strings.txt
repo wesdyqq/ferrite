@@ -113,7 +113,7 @@ STR_UPDATE_INSTALLING_FIIO|25|Установка FiiO|Installing FiiO|Installier
 STR_UPDATE_INSTALLING|25|Установка обновления|Installing update|Installiere Update|更新中|Instalando actualización
 STR_UPDATE_FIIO_INSTALLED|25|FiiO установлена|FiiO installed|FiiO installiert|FiiOの導入完了|FiiO instalado
 STR_UPDATE_INSTALLED|25|Обновление установлено|Update installed|Update installiert|更新完了|Actualización instalada
-STR_UPDATE_UNPLUG_AND_RESTART|37|Отключите USB и перезагрузите плеер|Unplug USB and restart the player|USB trennen. Player neu starten|USBを外して再起動してください|Desconecta el USB y reinicia
+STR_UPDATE_UNPLUG_AND_RESTART|37|Отключите USB. Держите Power 2 с|Unplug USB. Hold Power for 2 s|USB trennen. Power 2 s halten|USBを外してPowerを2秒長押し|Desconecta USB. Mantén Power 2 s
 STR_UPDATE_FAILED|25|Ошибка обновления|Update failed|Update fehlgeschlagen|更新失敗|Error de actualización
 STR_UPDATE_RETRY|37|Не выключая, скопируйте файл снова|Keep power on and copy file again|Nicht ausschalten. Neu kopieren|電源を切らずに再度コピーする|Sin apagar, copia el archivo de nuevo
 STR_UPDATE_NOT_INSTALLED|25|Обновление не установлено|Update not installed|Update nicht installiert|更新できません|Actualización no aplicada

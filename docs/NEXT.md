@@ -2,11 +2,15 @@
 
 No release or hardware sign-off. The container is dated 2026-12-26. Identify the test build by SHA-256:
 
-`9806254aecf06ab01a008b5032b84858c86fc020766097687d9f32061431d0cb`
+`ee236febc43300cbb36783152e550427843cd2b6385abc0cb903e33beda95db0`
 
 This revision replaces the walk on every boot with a committed directory and adds persistent 64×64 art. The first open upgrades the old cache. Hold Play in Albums to refresh manually.
 
 ## Changelog
+
+* Albums is the first source, followed by internal storage, microSD, favorites and settings. Fetch shows the last complete catalogue totals, `--` while unavailable and zero for a successfully scanned empty library.
+* After a successful install and USB disconnect, holding Power continuously for 2 s drops GPIO2.6 immediately. Releasing early or reconnecting USB resets the timer. The installed firmware controls this step, so the change takes effect on the **next** update performed from this build. The board documentation reports that warm reboot does not work. The latch request cannot guarantee automatic power-up; press Power again if needed.
+* The ARM build asks LLVM to limit code size for selected infrequent Rattle draws. The sleeve scaler and live waveform retain the previous optimization settings.
 
 * Boot uses five contiguous synchronous writes (40/40/40/40/10 rows) instead of hashing and issuing up to 17 independent strip writes. The board HAL wakes the panel, sets the window and writes pixels directly over GPIO. There is no outstanding LCD DMA when `bus_pixels` returns. `hal_display_present` is empty on this board. No TE/vblank fence was found. Reducing the time between strips addresses one source of skew; physical scanout tearing remains unverified.
 * Boot records up to 16 timestamped events. Three lines scroll during the interruptible 800 ms splash after Power confirmation and hardware setup. Wavefronts continue until handoff.
@@ -17,7 +21,9 @@ This revision replaces the walk on every boot with a committed directory and add
 
 ## Catalogue
 
-Open Albums. A missing or invalid snapshot, change in microSD presence, or USB storage change notification triggers a walk. A different card with the same presence and edits made outside the player require a manual refresh. Leaving during a walk cancels it. The next open reuses valid records and rebuilds the directory. The old host tool and `albums.bin` are unused.
+The background worker opens the snapshot after startup. A missing or invalid snapshot, change in microSD presence, or USB storage change notification triggers a walk. A different card with the same presence and edits made outside the player require a manual refresh. Leaving during a foreground walk cancels it; idle work can restart it. The old host tool and `albums.bin` are unused.
+
+Outside Albums, work runs with the screen on after 240 ms without input, when no repaint, file scan, playback metadata job or USB prompt needs priority. On ARM, active playback must have at least 60 ms buffered. Inside Albums, the five reel slots take priority; once motion stops, the worker continues through uncached albums under the reel's 35 ms guard. Background images borrow 8 KiB from the decoder workspace, leaving 45 KiB. Failed background images can retry on demand. A six-album SDL test populated all six disk slots without opening Albums. The playback test checks the displayed JPEG and three cached albums.
 
 The media coroutine yields between entries and parser reads. ARM uses a 1.5 ms checkpoint interval and a 35 ms playback buffer guard. Synchronous FAT operations can still stall. The reel checks cached images before decoding. It saves the first successful cover early and replaces it with a mosaic after four distinct covers or the last track. Leaving early can preserve just the first cover. Artist entries reuse the first album's cached sleeve. A cache miss uses a 64px decode with 53 KiB workspace; very large images may fail. Playback retains the 112px decoder and full 69 KiB arena.
 
@@ -37,10 +43,10 @@ Rebuilding `d669aa1` reproduced the released SHA-256 `a29fff167264c2fbda63f4abb7
 
 | Section | Release | Test |
 |---|---:|---:|
-| AP .code | 153528 | 157024 |
-| .data + .bss | 190492 | 195928 |
+| AP .code | 153528 | 156672 |
+| .data + .bss | 190492 | 196128 |
 | .noinit | 79960 | 79960 |
-| Free DATA_RAM after alignment | 24456 | 19024 |
+| Free DATA_RAM after alignment | 24456 | 18824 |
 | HIGH_RAM | 66652 | 66652 |
 | Resident | 13140 | 17716 |
 | Container | 5242884 | 5242884 |
@@ -49,21 +55,23 @@ SDL headless, ten runs per script, host microseconds **p50/p95/p99/max**, virtua
 
 | Sample | Prior test 933eb6a | Current |
 |---|---|---|
-| Boot draw, navigation script | 28/42/134/222 | 29/44/149/182 |
-| Menu draw | 37/54/60/63 | 38/51/62/73 |
-| Tap release to menu frame | 43/64/73/73 | 39/49/54/54 |
-| Shutdown draw | 28/33/42/55 | 4/4/33/34 |
-| Playback view | 67/95/109/150 | 69/90/98/127 |
-| `hal_audio_play` call, 30 samples | 14/37/47/47 | 14/31/36/36 |
-| Album navigation script, all views | — | 41/56/77/115 |
+| Boot draw, navigation script | 53/84/271/326 | 52/85/263/375 |
+| Menu draw | 71/101/121/127 | 67/96/137/228 |
+| Tap release to menu frame | 83/116/131/131 | 67/99/231/231 |
+| Shutdown draw | 53/62/77/98 | 6/11/70/80 |
+| Playback script, all views | 126/186/201/234 | 117/179/219/227 |
+| `hal_audio_play` call, 30 samples | 30/83/84/84 | 30/48/53/53 |
+| Album navigation script, all views | — | 79/112/128/890 |
 
 SDL first view at +800 ms. Shutdown first-to-last draw went from 608 to 432 ms. Some sampled menu and playback times increased. The test does not establish absence of regression.
 
-EchoEmu reached the menu with 48 boot frames and a 1492/16384 byte main-stack watermark. The separate ARM index test started with a synthetic FAT32 eMMC containing one WAV, no index and no microSD. It observed one album, one artist, one track, writes inside the data volume and `hal_audio_play` on selection. That test stops at the call and does not measure sound output or the coroutine's stack usage.
+EchoEmu reached the menu with 48 boot frames and a 1540/16384 byte main-stack watermark. The separate ARM index test started with a synthetic FAT32 eMMC containing one WAV, no index and no microSD. It observed one album, one artist, one track, writes inside the data volume and `hal_audio_play` on selection. That test stops at the call and does not measure sound output or the coroutine's stack usage.
 
-12 albums with 256px PNGs, three long scrolls per 1150-frame headless run. Previous/current cold host time 508/97 ms; five warm runs median 498/38 ms, max 505/41 ms. Warm decoder starts fell from 149 to zero. This includes process startup and all simulated frames. These measurements preceded the USB-only branding changes.
+The post-install test enters the success handler directly. Final Power press at 520,000,000 instructions; latch low at 711,922,342 (about 2 s at 96 MHz), before the planned release at 740,000,000. The test does not write firmware or model the physical power cycle.
 
-10,000 header-only WAV paths in 1000 directories on two mounts. One 2500-frame SDL process per case: cold 0.246 s, unchanged 0.012 s, manual refresh with one replacement 0.067 s. Unchanged cache mtime verified. No physical library-open, underrun, gap, FPS or input measurements. The two leaf generators each used four bytes and two executed instructions per operation on 1036 input pairs per op in Unicorn.
+12 albums with 256px PNGs, three long scrolls per 1150-frame headless run. Previous/current cold host time 922/221 ms; five warm runs median 986/73 ms, max 1012/77 ms. Warm decoder starts fell from 149 to zero. This includes process startup and all simulated frames. Host load affects these timings.
+
+10,000 header-only WAV paths in 1000 directories on two mounts. `tools/index_bench.py` checks the warm path for unchanged cache mtime and no new index walk. The 2500-frame process now includes background work. No physical library-open, underrun, gap, FPS or input measurements. The two leaf generators each used four bytes and two executed instructions per operation on 1036 input pairs per op in Unicorn.
 
 ### Reproduce from the project root
 
@@ -85,6 +93,8 @@ make board-check
 ## Чек-лист для Echo Mini 8 GB
 
 - [ ] Сверить SHA-256, сохранить музыку и `.ferrite`, подготовить возврат по [инструкции](INSTALL.ru.md). Не использовать на версии 512 МБ.
+- [ ] При следующем обновлении из этой сборки дождаться подтверждения записи, отключить USB, удерживать Power 2 секунды. Проверить момент гашения до отпускания и отдельно записать, запускается ли плеер снова без второго нажатия.
+- [ ] До входа в «Альбомы» проверить оба счётчика Fetch. Сверить с библиотекой на двух накопителях, проверить после обновления индекса и во время воспроизведения.
 - [ ] Снять на высокой частоте кадров запуск от батареи: удержание, появление первой волны, непрерывные кольца и прокрутку до меню. Проверить стыки полос и запуск с картой и без неё.
 - [ ] Подключить выключенный плеер к зарядке, затем отдельно к ПК. Дисплей должен оставаться тёмным. Проверить ток и рост заряда, отсутствие нагрева и перезапусков. Отключить кабель без нажатий.
 - [ ] Включить удержанием Power при подключённом кабеле. Проверить выбор USB на ПК, зарядку, DAC и безопасное извлечение обоих накопителей. Выключить с кабелем, подождать, отключить, повторить.
